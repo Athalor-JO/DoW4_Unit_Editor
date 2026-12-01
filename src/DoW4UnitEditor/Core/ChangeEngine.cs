@@ -15,8 +15,12 @@ public sealed class Change
     public string Source;   // "file:line" for messages
     public string Comment;  // optional trailing comment
 
+    /// <summary>Set for changes generated from a group/wildcard: objects without the field are skipped quietly.</summary>
+    public bool Expanded;
+
     public bool IsBuild => Target.StartsWith("build:", StringComparison.OrdinalIgnoreCase);
-    public bool IsWildcard => Target.IndexOfAny(new[] { '*', '?' }) >= 0;
+    public bool IsGroup => Target.StartsWith("group:", StringComparison.OrdinalIgnoreCase);
+    public bool IsWildcard => Expanded || IsGroup || Target.IndexOfAny(new[] { '*', '?' }) >= 0;
     public string Key => (Target + "|" + Field).ToLowerInvariant();
 
     public override string ToString()
@@ -159,25 +163,44 @@ public static class ChangeEngine
             return w;
         }
 
-        // build options: unit identifier -> (building object, ref index)
-        var buildRefs = new List<(RawObject Obj, int Idx, string Unit)>();
-        var byPid = new Dictionary<long, string>();
-        foreach (var o in objs) byPid.TryAdd(o.PathId, o.Name);
-        foreach (var o in objs.Where(o => o.Name.StartsWith("bdg_")))
-        {
-            var refs = Linker.Refs(o.Data);
-            for (int i = 0; i < refs.Count; i++)
-            {
-                if (Linker.ClassOf(refs[i]) != "UnitBuildOptionData") continue;
-                var pid = J.Long((refs[i]["data"] as JsonObject)?["Unit"]?["m_PathID"]);
-                var unit = pid != null && byPid.TryGetValue(pid.Value, out var un) ? un
-                    : (J.Str((refs[i]["data"] as JsonObject)?["EditorDisplayName"]) ?? "").Split('|').Last().Trim();
-                buildRefs.Add((o, i, unit));
-            }
-        }
+        var idx = new ObjIndex(objs);
+        var buildRefs = idx.BuildRefs;
 
         foreach (var c in changes)
         {
+            if (c.IsGroup)
+            {
+                var targets = ExpandGroup(idx, c.Target, c.Field, c.Source);
+                foreach (var t in targets)
+                {
+                    var w = Working(t.Obj);
+                    var sub = new Change { Target = t.Obj.Name, Field = t.Field, Value = c.Value, Source = c.Source, Expanded = true };
+                    if (t.BuildIdx >= 0)
+                    {
+                        var sd = (JsonObject)Linker.Refs(w.Data)[t.BuildIdx]["data"]["SimulationData"];
+                        if (t.Field == "*cost")
+                            foreach (var type in ResourceTypes(sd["_buildCost"] as JsonArray))
+                                ApplyBuild(new Change { Target = "build:" + t.Unit, Field = Res.Key(type), Value = c.Value, Source = c.Source, Expanded = true },
+                                           sd, t.Unit, w.Name, res.Log);
+                        else
+                            ApplyBuild(new Change { Target = "build:" + t.Unit, Field = t.Field, Value = c.Value, Source = c.Source, Expanded = true },
+                                       sd, t.Unit, w.Name, res.Log);
+                    }
+                    else if (t.Field == "*cost")
+                    {
+                        var sd = w.Data["SimulationData"] as JsonObject;
+                        var arr = (sd?["Cost"] ?? sd?["_buildCost"] ?? sd?["_upgradeCost"]) as JsonArray;
+                        foreach (var type in ResourceTypes(arr))
+                        {
+                            sub.Field = Res.Key(type);
+                            ApplyObject(sub, w, res.Log);
+                        }
+                    }
+                    else
+                        ApplyObject(sub, w, res.Log);
+                }
+                continue;
+            }
             if (c.IsBuild)
             {
                 var pat = c.Target[6..];
@@ -207,6 +230,135 @@ public static class ChangeEngine
         }
         return res;
     }
+
+    // ------------------------------------------------------------------ groups
+
+    /// <summary>Lookups shared by build options and groups.</summary>
+    public sealed class ObjIndex
+    {
+        public readonly List<RawObject> Objs;
+        public readonly Dictionary<long, string> NameByPid = new();
+        public readonly List<(RawObject Obj, int Idx, string Unit)> BuildRefs = new();
+
+        public ObjIndex(List<RawObject> objs)
+        {
+            Objs = objs;
+            foreach (var o in objs) NameByPid.TryAdd(o.PathId, o.Name);
+            foreach (var o in objs.Where(o => o.Name.StartsWith("bdg_")))
+            {
+                var refs = Linker.Refs(o.Data);
+                for (int i = 0; i < refs.Count; i++)
+                {
+                    if (Linker.ClassOf(refs[i]) != "UnitBuildOptionData") continue;
+                    var pid = J.Long((refs[i]["data"] as JsonObject)?["Unit"]?["m_PathID"]);
+                    var unit = pid != null && NameByPid.TryGetValue(pid.Value, out var un) ? un
+                        : (J.Str((refs[i]["data"] as JsonObject)?["EditorDisplayName"]) ?? "").Split('|').Last().Trim();
+                    BuildRefs.Add((o, i, unit));
+                }
+            }
+        }
+    }
+
+    public sealed class GroupTarget
+    {
+        public RawObject Obj;
+        public string Field;      // engine field, or "*cost" = every resource in the cost list
+        public int BuildIdx = -1; // >= 0: build option inside a building
+        public string Unit;
+    }
+
+    public static readonly string[] GroupCategories = { "infantry", "vehicles", "buildings", "general" };
+
+    /// <summary>Fields per group category: (field, label). Values are always applied to ALL variants
+    /// (skirmish, campaign, Last Stand, templates) relative to each one's own current value.</summary>
+    public static readonly Dictionary<string, (string Field, string Label)[]> GroupFields = new()
+    {
+        ["infantry"] = new[] { ("health", "Health"), ("damage", "Weapon damage"), ("armor", "Armor"), ("speed", "Speed"),
+                               ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range") },
+        ["vehicles"] = new[] { ("health", "Health"), ("damage", "Weapon damage"), ("armor", "Armor"), ("speed", "Speed"),
+                               ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range") },
+        ["buildings"] = new[] { ("health", "Health"), ("armor", "Armor"), ("cost", "Construction cost (all resources)") },
+        ["general"] = new[] { ("research_cost", "Research cost (all resources)"), ("research_time", "Research time"), ("xp", "Veterancy XP needed") },
+    };
+
+    /// <summary>Resource types present in a cost list (entries with amount 0 are left out).</summary>
+    static IEnumerable<int> ResourceTypes(JsonArray arr) =>
+        J.Arr(arr).Where(e => (J.Num(e?["Amount"]) ?? double.NaN) != 0)
+                  .Select(e => (int)(J.Num(e?["TypeOfResource"]) ?? -1)).Where(t => t >= 0 && Res.ByType.ContainsKey(t)).Distinct().ToList();
+
+    /// <summary>Expands "group:&lt;faction&gt;:&lt;category&gt;" + field into concrete targets.</summary>
+    public static List<GroupTarget> ExpandGroup(ObjIndex idx, string target, string field, string src = "group")
+    {
+        var p = target.Split(':');
+        if (p.Length != 3) throw new ChangeException($"{src}: use  group:<faction>:<category>  (e.g. group:ork:infantry)");
+        var fac = p[1].ToLowerInvariant();
+        var cat = p[2].ToLowerInvariant();
+        if (!GroupFields.TryGetValue(cat, out var fields))
+            throw new ChangeException($"{src}: unknown group '{cat}' – use {string.Join(", ", GroupCategories)}");
+        var f = field.ToLowerInvariant();
+        if (!fields.Any(x => x.Field == f))
+            throw new ChangeException($"{src}: group {cat} supports {string.Join(", ", fields.Select(x => x.Field))}");
+
+        var objs = idx.Objs;
+        bool Of(RawObject o, string pre) => o.Name.StartsWith(pre + "_" + fac + "_", StringComparison.OrdinalIgnoreCase);
+        var res = new List<GroupTarget>();
+
+        if (cat == "infantry" || cat == "vehicles")
+        {
+            bool inf = cat == "infantry";
+            var members = objs.Where(o => Of(o, inf ? "md" : "vehicle")).ToList();
+            var units = objs.Where(o => Of(o, "unit") && o.Data["SimulationData"] is JsonObject && IsVehicleUnit(o) != inf).ToList();
+            var unitNames = units.Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            switch (f)
+            {
+                case "health":
+                case "speed":
+                    res.AddRange(members.Select(o => new GroupTarget { Obj = o, Field = f }));
+                    break;
+                case "damage":
+                    var wpids = new HashSet<string>();
+                    foreach (var m in members)
+                        foreach (var r in Linker.Refs(m.Data))
+                        {
+                            var pid = J.Long((r["data"] as JsonObject)?["WeaponSharedData"]?["m_PathID"]);
+                            if (pid != null && idx.NameByPid.TryGetValue(pid.Value, out var wn) && wn.StartsWith("wpn_")) wpids.Add(wn);
+                        }
+                    foreach (var w in objs.Where(o => wpids.Contains(o.Name)))
+                    {
+                        res.Add(new GroupTarget { Obj = w, Field = "damage" });
+                        if ((J.Num(w.Data["AreaBlastDamage"]) ?? 0) > 0) res.Add(new GroupTarget { Obj = w, Field = "blast" });
+                    }
+                    break;
+                case "armor":
+                case "upkeep":
+                case "range":
+                    res.AddRange(units.Select(o => new GroupTarget { Obj = o, Field = f }));
+                    break;
+                case "cost":
+                case "time":
+                    foreach (var b in idx.BuildRefs.Where(b => unitNames.Contains(b.Unit)))
+                        res.Add(new GroupTarget { Obj = b.Obj, BuildIdx = b.Idx, Unit = b.Unit, Field = f == "cost" ? "*cost" : "time" });
+                    break;
+            }
+        }
+        else if (cat == "buildings")
+        {
+            if (f == "cost")
+                res.AddRange(objs.Where(o => Of(o, "con")).Select(o => new GroupTarget { Obj = o, Field = "*cost" }));
+            else
+                res.AddRange(objs.Where(o => Of(o, "bdg") && Linker.Refs(o.Data).Any(r => Linker.ClassOf(r) == "FinishedStructurePhaseData"))
+                                 .Select(o => new GroupTarget { Obj = o, Field = f }));
+        }
+        else // general
+        {
+            if (f == "research_cost") res.AddRange(objs.Where(o => Of(o, "res")).Select(o => new GroupTarget { Obj = o, Field = "*cost" }));
+            if (f == "research_time") res.AddRange(objs.Where(o => Of(o, "res")).Select(o => new GroupTarget { Obj = o, Field = "time" }));
+            if (f == "xp") res.AddRange(objs.Where(o => Of(o, "vet")).Select(o => new GroupTarget { Obj = o, Field = "xp" }));
+        }
+        return res;
+    }
+
+    static bool IsVehicleUnit(RawObject u) => J.Arr(u.Data["Vehicles"]).Any();
 
     static string Suggest(List<string> names, string pat, bool units)
     {
@@ -346,16 +498,19 @@ public static class ChangeEngine
         if (overrideContainer != null)
             FixOverride(overrideContainer, "OVERRIDE_KEY_ResourceCost", (_, raw) =>
             {
-                var a = JsonNode.Parse(raw) as JsonArray ?? new JsonArray();
-                var hit = a.OfType<JsonObject>().FirstOrDefault(e => (int)(J.Num(e["TypeOfResource"]) ?? -1) == type);
-                if (hit != null)
+                // NaN in an override = "keep base value": a relative change keeps it NaN (the base value
+                // is scaled already), an absolute value replaces it
+                var a = CostArray.Parse(raw);
+                int i = a.FindIndex(e => e.Type == type);
+                if (i >= 0)
                 {
-                    double o = J.Num(hit["Amount"]) ?? 0;
-                    double n = Math.Round(Calc(o, c.Value), MidpointRounding.AwayFromZero);
-                    hit["Amount"] = JsonValue.Create(n);
+                    double o = a[i].Amount;
+                    double n = Calc(o, c.Value);
+                    if (!double.IsNaN(n)) n = Math.Round(n, MidpointRounding.AwayFromZero);
+                    a[i] = (type, n);
                     ov = (o, n);
                 }
-                return a.ToJsonString();
+                return CostArray.Write(a);
             });
         log.Add($"  {label}: {Res.Key(type)} cost {F(old)} -> {F(nv)}" + OvNote(ov));
         return true;

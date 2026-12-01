@@ -209,7 +209,10 @@ def fix_override(container, key, value, spec=None):
                 rtype, amount = value  # (resource type or None for first entry, amount)
                 hit = next((a for a in arr if rtype is None or a["TypeOfResource"] == rtype), None)
                 if hit is not None:
-                    hit["Amount"] = float(round(calc(hit["Amount"], spec))) if spec else float(amount)
+                    # the game writes "NaN" (string) for "keep base value"
+                    old = float(hit["Amount"]) if isinstance(hit["Amount"], str) else hit["Amount"]
+                    v = calc(old, spec) if spec else float(amount)
+                    hit["Amount"] = "NaN" if v != v else float(round(v))
                 ov[i] = f"{typ}|{key}|{json.dumps(arr, separators=(',', ':'))}"
             elif typ == "Int":
                 v = calc(float(parts[2]), spec) if spec else value

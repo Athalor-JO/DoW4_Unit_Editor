@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-using System.Text.RegularExpressions;
 
 namespace DoW4UnitEditor.Core;
 
@@ -12,8 +11,6 @@ namespace DoW4UnitEditor.Core;
 /// </summary>
 public static class DumpIO
 {
-    static readonly Regex NanToken = new(@"(?<=[:\[,]\s*)(-?Infinity|NaN)(?=\s*[,\]}])", RegexOptions.Compiled);
-
     public static (string version, List<RawObject> objs) Read(string path)
     {
         var objs = new List<RawObject>();
@@ -26,7 +23,8 @@ public static class DumpIO
         {
             if (line.Length == 0) continue;
             // Python writes NaN / Infinity literals, which System.Text.Json does not accept
-            if (line.Contains("NaN") || line.Contains("Infinity")) line = NanToken.Replace(line, "null");
+            // (only outside of strings: override texts keep their NaN)
+            line = Json.ReplaceBareNaN(line);
             var node = JsonNode.Parse(line) as JsonObject;
             if (node == null) continue;
             if (node.ContainsKey("_header"))

@@ -16,6 +16,7 @@ public sealed class MainForm : Form
     ChangeEngine.Result engine;
     string engineError;
     HashSet<string> changedNames = new();
+    ChangeEngine.ObjIndex groupIndex;
 
     // change list / profile
     List<Change> changes = new();
@@ -50,7 +51,7 @@ public sealed class MainForm : Form
     readonly Label lblHint = new()
     {
         Dock = DockStyle.Bottom, Height = 22, ForeColor = SystemColors.GrayText, Padding = new Padding(6, 3, 0, 0),
-        Text = "Double-click a value in the Value column to change it. Changed values are highlighted; enter the original value to undo.",
+        Text = "Double-click a value to change it; enter the original value to undo. Click a faction tile for faction-wide changes.",
     };
     readonly DataGridView grid = new()
     {
@@ -313,6 +314,7 @@ public sealed class MainForm : Form
         originals = objs;
         dataVersion = version;
         orig = await Task.Run(() => Linker.Link(objs));
+        groupIndex = await Task.Run(() => new ChangeEngine.ObjIndex(objs));
         lblVersion.Text = "Game " + (version?.Split('\n').LastOrDefault() ?? "?");
         foreach (Button b in factionPanel.Controls) b.Enabled = true;
         btnApply.Enabled = true;
@@ -587,9 +589,9 @@ public sealed class MainForm : Form
             b.FlatAppearance.BorderSize = (string)b.Tag == key ? 4 : 1;
             b.FlatAppearance.BorderColor = (string)b.Tag == key ? Color.Gold : b.BackColor;
         }
+        foreach (var lv in new[] { lvUnits, lvBuildings, lvResearch, lvUpgrades }) lv.SelectedItems.Clear();
         FillLists();
-        grid.Rows.Clear();
-        lblTitle.Text = lblId.Text = "";
+        ShowFactionOverview();
     }
 
     bool Match(string text) =>
@@ -681,7 +683,8 @@ public sealed class MainForm : Form
 
     void RefreshDetail()
     {
-        if (selected == null || P == null) return;
+        if (P == null) return;
+        if (selected == null) { ShowFactionOverview(); return; }
         // re-resolve the selected entity in the current preview
         var id = IdOf(selected);
         switch (selected)
@@ -931,6 +934,46 @@ public sealed class MainForm : Form
             o.OfferedBy.Count == 0 ? "unit wargear (bought on the squad)" : "");
         var users = P.Units.Values.Where(u => u.Playable && u.Wargear.Any(w => w.Id == g.Id)).Select(u => u.DisplayName).ToList();
         if (users.Count > 0) d.Info("Used by", string.Join(", ", users));
+        d.Done();
+    }
+
+    static readonly Dictionary<string, string> GroupTitles = new()
+    {
+        ["infantry"] = "Infantry (all models, their weapons and squads)",
+        ["vehicles"] = "Vehicles, walkers and mounted heroes",
+        ["buildings"] = "Buildings",
+        ["general"] = "Research and veterancy",
+    };
+
+    /// <summary>Faction-wide changes: one percentage per group and value, applied to every variant
+    /// relative to its own current value (skirmish and campaign values keep their difference).</summary>
+    void ShowFactionOverview()
+    {
+        if (currentKey == null || groupIndex == null) return;
+        var fac = Linker.FactionList.First(f => f.Key == currentKey);
+        lblTitle.Text = fac.Name + " – faction-wide changes";
+        lblId.Text = "Enter a percentage (e.g. 10 or -15). Applies to all variants – skirmish, campaign, Last Stand – relative to each value.";
+        var d = new GridBuilder(grid);
+        foreach (var cat in ChangeEngine.GroupCategories)
+        {
+            d.Group(GroupTitles[cat]);
+            foreach (var (field, label) in ChangeEngine.GroupFields[cat])
+            {
+                var target = $"group:{currentKey}:{cat}";
+                int count;
+                try { count = ChangeEngine.ExpandGroup(groupIndex, target, field).Count; }
+                catch (ChangeException) { count = 0; }
+                if (count == 0) continue;
+                var spec = new EditSpec { Target = target, Field = field, Original = 0, GroupPercent = true };
+                var existing = changes.LastOrDefault(c => c.Key == spec.Key);
+                if (existing != null)
+                {
+                    try { spec.Current = ChangeEngine.Calc(1, existing.Value) - 1; }
+                    catch (ChangeException) { }
+                }
+                d.Edit(label, spec, $"{count} entries" + (existing != null && !existing.Value.StartsWith("x") ? $" · rule: {existing.Value}" : ""));
+            }
+        }
         d.Done();
     }
 

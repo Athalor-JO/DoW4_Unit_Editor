@@ -343,9 +343,13 @@ public static class Linker
         {
             try
             {
-                var ovc = Costs(JsonNode.Parse(ov.Raw));
+                // the override may list only some resources and uses NaN for "keep base value";
+                // resources it does not list keep their base value as well (to be confirmed in game)
+                var merged = new Dictionary<string, double>(c.V);
+                foreach (var (t, a) in CostArray.Parse(ov.Raw))
+                    if (!double.IsNaN(a)) merged[Res.Key(t)] = a;
                 c.Base = c.V;
-                c.V = ovc;
+                c.V = merged;
             }
             catch (JsonException) { }
         }

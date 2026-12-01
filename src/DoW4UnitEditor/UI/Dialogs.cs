@@ -17,7 +17,8 @@ public sealed class ChangeListDialog : Form
         "Values: 15 (set)   x1.5 (multiply)   +20 / -20 (add)   10% (= 0.10)      Wildcards: unit_ork_*_default\r\n" +
         "unit_: squad armor invuln range vision upkeep retreat_time | md_/vehicle_: health speed aoc | wpn_: damage blast ap\r\n" +
         "vet_: xp, <Buff>/level (e.g. DMG/level = 10%) | res_: cost time startlevel noosphere_level | upg_: cost time | bdg_: health armor\r\n" +
-        "build <unit> cost|req|power|waaagh|dominion|time = …   (cost of a unit in every building that builds it)";
+        "build <unit> cost|req|power|waaagh|dominion|time = …   (cost of a unit in every building that builds it)\r\n" +
+        "group:<faction>:infantry|vehicles|buildings|general <field> = x1.1   (faction-wide, all variants – see faction overview)";
 
     public ChangeListDialog(IEnumerable<Change> changes)
     {
@@ -27,7 +28,7 @@ public sealed class ChangeListDialog : Form
         Font = new Font("Segoe UI", 9.5f);
         txt.Text = ChangeList.Write(changes);
 
-        var help = new Label { Text = Help, Dock = DockStyle.Top, Height = 96, Padding = new Padding(8), ForeColor = SystemColors.GrayText };
+        var help = new Label { Text = Help, Dock = DockStyle.Top, Height = 116, Padding = new Padding(8), ForeColor = SystemColors.GrayText };
         var ok = new Button { Text = "OK", Width = 100 };
         var cancel = new Button { Text = "Cancel", Width = 100, DialogResult = DialogResult.Cancel };
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Bottom, FlowDirection = FlowDirection.RightToLeft, Height = 44, Padding = new Padding(6) };
