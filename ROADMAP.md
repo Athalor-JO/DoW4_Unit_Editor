@@ -30,6 +30,18 @@
 - [ ] Check file size after Apply (LZ4 fallback)
 - [ ] Tests in CI against a small dump
 
+## v0.6 (towards 1.0)
+
+- [x] Old profiles: lines that no longer work are skipped and listed instead of blocking Apply
+- [x] Profile → Preview changes (Ctrl+P), skipped lines shown before Apply
+- [x] Steam folder auto-detection (registry + libraryfolders.vdf)
+- [x] crash_log.txt for unexpected errors
+- [x] README: online play, game updates / verify files, SmartScreen
+- [x] "TEST" label removed from extra models per level-up
+- [ ] In-game tests: reinforcement, levels_xp, heroes category, Ork DMG (type import outside SPM), ARMOR/AP/INVULN
+- [ ] Game update / verify-files round trip tested
+- [ ] Merge to main, release v1.0.0
+
 ## Later
 
 - WAAAGH! / Noosphere as unlock thresholds: show and edit the threshold values

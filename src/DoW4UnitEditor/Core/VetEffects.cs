@@ -305,7 +305,7 @@ public static class VetEffects
 
     const string AddModelClass = "AddDefaultModelToUnitActionConfigData";
 
-    /// <summary>TEST: adds models to the squad on every level-up, using the action the "More Models"
+    /// <summary>Adds models to the squad on every level-up, using the action the "More Models"
     /// upgrades use (AddDefaultModelToUnitActionConfigData), hooked into the vet file's LevelUpEffects.
     /// amount 0 removes it again.</summary>
     public static void SetModelsPerLevel(JsonObject d, string objName, string bundle, int amount, TypeIndex types,
@@ -346,7 +346,7 @@ public static class VetEffects
         items.Add(new JsonObject { ["rid"] = rid });
         if (!(types.ClassesInBundle.TryGetValue(bundle, out var have) && have.Contains(AddModelClass)))
             donors[AddModelClass] = t.Bundle;
-        log.Add($"  {objName}: +{amount} model(s) per level-up (TEST, action copied from {Path.GetFileName(t.Bundle)})");
+        log.Add($"  {objName}: +{amount} model(s) per level-up (action copied from {Path.GetFileName(t.Bundle)})");
     }
 
     static string Fmt(List<double> v) => string.Join(", ", v.Select(x => Val.Fmt(Math.Round(x, 4))));

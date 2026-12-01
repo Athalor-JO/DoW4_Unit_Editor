@@ -150,6 +150,8 @@ public static class ChangeEngine
         public List<string> Log = new();
         /// <summary>Managed-reference classes that must be copied into a bundle: class -> donor bundle.</summary>
         public Dictionary<string, string> TypeDonors = new();
+        /// <summary>Lines that were skipped in lenient mode (e.g. old profiles with removed fields).</summary>
+        public List<string> Warnings = new();
         public IEnumerable<string> Bundles => Modified.Keys.Select(k => k.Bundle).Distinct();
     }
 
@@ -160,7 +162,7 @@ public static class ChangeEngine
     }
 
     /// <summary>Apply all changes in order. Throws ChangeException on the first invalid line.</summary>
-    public static Result Apply(List<Change> changes, List<RawObject> objs)
+    public static Result Apply(List<Change> changes, List<RawObject> objs, bool lenient = false)
     {
         var res = new Result();
         var names = objs.Select(o => o.Name).Distinct().ToList();
@@ -179,6 +181,19 @@ public static class ChangeEngine
 
         // the XP factor for extra levels needs the levels to exist first
         foreach (var c in changes.OrderBy(c => c.Field.Equals("levels_xp", StringComparison.OrdinalIgnoreCase) ? 1 : 0))
+        {
+            try
+            {
+                ApplyOne(c);
+            }
+            catch (ChangeException ex) when (lenient)
+            {
+                res.Warnings.Add(ex.Message);
+                res.Log.Add($"  SKIPPED {c.Source}: {ex.Message}");
+            }
+        }
+
+        void ApplyOne(Change c)
         {
             if (c.IsGroup)
             {
@@ -211,7 +226,7 @@ public static class ChangeEngine
                     else
                         ApplyObject(sub, w, res.Log);
                 }
-                continue;
+                return;
             }
             if (c.IsBuild)
             {
@@ -225,7 +240,7 @@ public static class ChangeEngine
                     var r = Linker.Refs(w.Data)[h.Idx];
                     ApplyBuild(c, (JsonObject)r["data"]["SimulationData"], h.Unit, w.Name, res.Log);
                 }
-                continue;
+                return;
             }
             var matched = objs.Where(o => Match(o.Name, c.Target)).ToList();
             if (matched.Count == 0)

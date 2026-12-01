@@ -93,6 +93,7 @@ public sealed class MainForm : Form
         mProfile.DropDownItems.Add(new ToolStripMenuItem("Save &as…", null, (_, _) => SaveProfile(true)));
         mProfile.DropDownItems.Add(new ToolStripSeparator());
         mProfile.DropDownItems.Add(new ToolStripMenuItem("&Edit change list…", null, (_, _) => EditChangeList()) { ShortcutKeys = Keys.Control | Keys.E });
+        mProfile.DropDownItems.Add(new ToolStripMenuItem("&Preview changes…", null, (_, _) => PreviewChanges()) { ShortcutKeys = Keys.Control | Keys.P });
         var mGame = new ToolStripMenuItem("&Game");
         mGame.DropDownItems.Add(new ToolStripMenuItem("&Apply changes to game", null, (_, _) => _ = ApplyAsync()));
         mGame.DropDownItems.Add(new ToolStripMenuItem("&Restore original files", null, (_, _) => _ = RestoreAsync()));
@@ -218,6 +219,11 @@ public sealed class MainForm : Form
     async Task StartupAsync()
     {
         LoadAutosave();
+        if (!AppSettings.LooksLikeGameFolder(settings.GameFolder) && SteamLocator.FindGameFolder() is string found)
+        {
+            settings.GameFolder = found;
+            settings.Save();
+        }
         if (!AppSettings.LooksLikeGameFolder(settings.GameFolder))
         {
             SetStatus("Choose your Dawn of War IV folder (the one containing version.txt).");
@@ -332,7 +338,8 @@ public sealed class MainForm : Form
         if (originals == null) { UpdateChangeLabel(); return; }
         try
         {
-            engine = ChangeEngine.Apply(changes, originals);
+            // lenient: lines that no longer work (old profiles, removed fields) are skipped and reported
+            engine = ChangeEngine.Apply(changes, originals, lenient: true);
             var merged = originals.Select(o => engine.Modified.TryGetValue((o.Bundle, o.PathId), out var m) ? m : o).ToList();
             prev = engine.Modified.Count == 0 ? orig : Linker.Link(merged);
             changedNames = engine.Modified.Values.Select(m => m.Name).ToHashSet();
@@ -352,8 +359,10 @@ public sealed class MainForm : Form
         var name = profilePath != null ? Path.GetFileNameWithoutExtension(profilePath) : "untitled";
         lblChanges.Text = $"Profile: {name}{(dirty ? "*" : "")} – {changes.Count} change line(s)" +
             (engine != null && engineError == null ? $", {engine.Modified.Count} object(s) in {engine.Bundles.Count()} bundle(s)" : "") +
-            (engineError != null ? "  ⚠ error" : "");
-        lblChanges.ForeColor = engineError != null ? Color.Firebrick : SystemColors.ControlText;
+            (engineError != null ? "  ⚠ error" : "") +
+            (engineError == null && engine?.Warnings.Count > 0 ? $"  ⚠ {engine.Warnings.Count} line(s) skipped" : "");
+        lblChanges.ForeColor = engineError != null ? Color.Firebrick
+            : engine?.Warnings.Count > 0 ? Color.DarkOrange : SystemColors.ControlText;
     }
 
     void ChangesEdited()
@@ -431,11 +440,31 @@ public sealed class MainForm : Form
             UpdateChangeLabel();
             if (engineError != null)
                 MessageBox.Show(this, engineError, "Problem in this profile", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            else ShowSkipped("Some lines of this profile are skipped");
         }
         catch (ChangeException e)
         {
             MessageBox.Show(this, e.Message, "Invalid profile", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
+    }
+
+    void ShowSkipped(string title)
+    {
+        if (engine == null || engine.Warnings.Count == 0) return;
+        MessageBox.Show(this, string.Join("\n", engine.Warnings.Take(15)) + (engine.Warnings.Count > 15 ? $"\n… and {engine.Warnings.Count - 15} more" : "") +
+            "\n\nThese lines are ignored when applying. Fix or delete them in Profile → Edit change list.",
+            title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
+    }
+
+    void PreviewChanges()
+    {
+        if (engine == null) return;
+        var lines = new List<string>();
+        if (engine.Warnings.Count > 0) { lines.Add("SKIPPED lines:"); lines.AddRange(engine.Warnings.Select(w => "  " + w)); lines.Add(""); }
+        lines.Add($"{changes.Count} change line(s) → {engine.Modified.Count} object(s) in {engine.Bundles.Count()} game file(s):");
+        lines.AddRange(engine.Log);
+        using var dlg = new LogDialog("What the profile changes (nothing is written yet)", lines);
+        dlg.ShowDialog(this);
     }
 
     bool SaveProfile(bool saveAs)
@@ -468,6 +497,7 @@ public sealed class MainForm : Form
         ChangesEdited();
         if (engineError != null)
             MessageBox.Show(this, engineError, "Problem in the change list", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+        else ShowSkipped("Some lines are skipped");
     }
 
     void MainForm_FormClosing(object sender, FormClosingEventArgs e)
@@ -516,6 +546,7 @@ public sealed class MainForm : Form
             return;
         }
         var msg = $"Write {changes.Count} change line(s) into {engine.Bundles.Count()} game file(s)?\n\n" +
+                  (engine.Warnings.Count > 0 ? $"⚠ {engine.Warnings.Count} line(s) are skipped (see Profile → Preview changes).\n\n" : "") +
                   "• Close Dawn of War IV first.\n• The originals are backed up and can be restored at any time.\n" +
                   "• Use modded files for skirmish/campaign only – restore before playing online.";
         if (MessageBox.Show(this, msg, "Apply changes", MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
@@ -865,7 +896,7 @@ public sealed class MainForm : Form
                 var spec = new EditSpec { Target = o.Veterancy.Id, Field = "models_per_level", Original = 0, Current = 0, Integer = true };
                 var ex = changes.LastOrDefault(c => c.Key == spec.Key);
                 if (ex != null) { try { spec.Current = Math.Round(ChangeEngine.Calc(0, ex.Value)); } catch (ChangeException) { } }
-                d.Edit("TEST: extra models per level-up", spec, "uses the 'More Models' upgrade action on every level-up; 0 = off");
+                d.Edit("Extra models per level-up", spec, "models are added on every level-up (spawn immediately, reinforce like normal); 0 = off");
             }
             for (int i = 0; i < o.Veterancy.Xp.Count && i < u.Veterancy.Xp.Count; i++)
                 d.Edit($"XP for level {i + 1}", new EditSpec
@@ -1053,7 +1084,7 @@ public sealed class MainForm : Form
                     var ms = new EditSpec { Target = target, Field = "models_per_level", Original = 0, Current = 0, Integer = true };
                     var me = changes.LastOrDefault(c => c.Key == ms.Key);
                     if (me != null) { try { ms.Current = Math.Round(ChangeEngine.Calc(0, me.Value)); } catch (ChangeException) { } }
-                    d.Edit("TEST: extra models per level-up", ms, "uses the 'More Models' upgrade action on every level-up; 0 = off");
+                    d.Edit("Extra models per level-up", ms, "models are added on every level-up (spawn immediately, reinforce like normal); 0 = off");
                 }
                 foreach (var eff in VetEffects.All)
                 {
