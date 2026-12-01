@@ -133,11 +133,6 @@ public static class ChangeEngine
         {
             ["time"] = ("SimulationData._upgradeTime", "OVERRIDE_KEY_UpgradeTime"),
         },
-        ["vet_"] = new(StringComparer.OrdinalIgnoreCase)
-        {
-            // EXPERIMENTAL: may be unused - the game reads the XP thresholds from the top-level list
-            ["xp_gain"] = ("_simulationData.DamageToExperienceMultiplier", null),
-        },
         // reinforcement abilities (abi_*_reinforcement*): seconds per model, cost share, heal/repair amount
         ["abi_"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -182,7 +177,8 @@ public static class ChangeEngine
         _types = null; _objs = objs; _result = res;
         var buildRefs = idx.BuildRefs;
 
-        foreach (var c in changes)
+        // the XP factor for extra levels needs the levels to exist first
+        foreach (var c in changes.OrderBy(c => c.Field.Equals("levels_xp", StringComparison.OrdinalIgnoreCase) ? 1 : 0))
         {
             if (c.IsGroup)
             {
@@ -298,7 +294,7 @@ public static class ChangeEngine
                                ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range"),
                                ("repair", "Field repair amount") },
         ["buildings"] = new[] { ("health", "Health"), ("armor", "Armor"), ("cost", "Construction cost (all resources)") },
-        ["general"] = new[] { ("research_cost", "Research cost (all resources)"), ("research_time", "Research time"), ("xp", "Veterancy XP needed"), ("xp_gain", "Veterancy XP gain (EXPERIMENTAL)") },
+        ["general"] = new[] { ("research_cost", "Research cost (all resources)"), ("research_time", "Research time"), ("xp", "Veterancy XP needed") },
     };
 
     /// <summary>Resource types present in a cost list (entries with amount 0 are left out).</summary>
@@ -316,8 +312,8 @@ public static class ChangeEngine
         if (!GroupFields.TryGetValue(cat, out var fields))
             throw new ChangeException($"{src}: unknown group '{cat}' – use {string.Join(", ", GroupCategories)}");
         var f = field.ToLowerInvariant();
-        bool vetEff = (cat == "infantry" || cat == "vehicles") && ((f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level") || f == "levels");
-        if (vetEff && f != "levels" && VetEffects.Find(field[1..^6]) == null)
+        bool vetEff = (cat == "infantry" || cat == "vehicles") && ((f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level") || f == "levels" || f == "levels_xp");
+        if (vetEff && f != "levels" && f != "levels_xp" && VetEffects.Find(field[1..^6]) == null)
             throw new ChangeException($"{src}: unknown effect '{field[1..^6]}'. Known: {string.Join(", ", VetEffects.All.Select(x => x.Key))}");
         if (!vetEff && !fields.Any(x => x.Field == f))
             throw new ChangeException($"{src}: group {cat} supports {string.Join(", ", fields.Select(x => x.Field))}");
@@ -420,7 +416,6 @@ public static class ChangeEngine
             if (f == "research_cost") res.AddRange(objs.Where(o => Of(o, "res")).Select(o => new GroupTarget { Obj = o, Field = "*cost" }));
             if (f == "research_time") res.AddRange(objs.Where(o => Of(o, "res")).Select(o => new GroupTarget { Obj = o, Field = "time" }));
             if (f == "xp") res.AddRange(objs.Where(o => Of(o, "vet")).Select(o => new GroupTarget { Obj = o, Field = "xp" }));
-            if (f == "xp_gain") res.AddRange(objs.Where(o => Of(o, "vet") && o.Data["_simulationData"] is JsonObject).Select(o => new GroupTarget { Obj = o, Field = "xp_gain" }));
         }
         return res;
     }
@@ -639,6 +634,13 @@ public static class ChangeEngine
                 var before = lv.Select(x => J.Num(x["ExperiencePoints"]) ?? 0).ToList();
                 foreach (var x in lv) x["ExperiencePoints"] = NumLike(x["ExperiencePoints"], Calc(J.Num(x["ExperiencePoints"]) ?? 0, c.Value));
                 log.Add($"  {name}: xp [{string.Join(", ", before.Select(F))}] -> [{string.Join(", ", lv.Select(x => F(J.Num(x["ExperiencePoints"]) ?? 0)))}]");
+                return;
+            }
+            if (fl == "levels_xp")
+            {
+                var orig = _objs.FirstOrDefault(o => o.Name == name);
+                int vanilla = orig != null ? J.Arr(orig.Data["RequiredExperiencePerLevel"]).Count() : 10;
+                VetEffects.ScaleExtraLevelXp(d, name, vanilla, Calc(1, c.Value), log);
                 return;
             }
             if (fl == "levels")

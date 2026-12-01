@@ -35,7 +35,6 @@ public static class VetEffects
         new("COOLDOWN", "MaxCooldownBuffComponentData",              "RelativeModifier", "Ability cooldown (negative = faster)"),
         new("DMGTAKEN", "IncomingDamageMultiplierBuffComponentData", "RelativeModifier", "Damage taken (negative = less)"),
         new("HEALING",  "HealingReceivedMultiplierBuffComponentData","RelativeModifier", "Healing received"),
-        new("MODELS",   "ModelCountBuffComponentData",               "AbsoluteModifier", "Squad size – had NO effect in game test"),
     };
 
     public static Effect Find(string key) =>
@@ -287,6 +286,21 @@ public static class VetEffects
         }
         var xp = J.Arr(d["RequiredExperiencePerLevel"]).Select(x => Val.Fmt(J.Num(x?["ExperiencePoints"]) ?? 0));
         log.Add($"  {objName}: levels {old} -> {n} (XP {string.Join(", ", xp)})");
+    }
+
+    /// <summary>XP for the levels beyond the vanilla count grows by a factor per level:
+    /// level n = level n-1 × factor (e.g. 1.2: 400 → 480 → 576).</summary>
+    public static void ScaleExtraLevelXp(JsonObject d, string objName, int vanilla, double factor, List<string> log)
+    {
+        if (factor <= 0) throw new ChangeException($"{objName}: XP factor must be > 0");
+        var top = J.Arr(d["RequiredExperiencePerLevel"]).OfType<JsonObject>().ToList();
+        if (top.Count <= vanilla) { log.Add($"  {objName}: skipped, no extra levels"); return; }
+        for (int i = Math.Max(vanilla, 1); i < top.Count; i++)
+            top[i]["ExperiencePoints"] = (long)Math.Round((J.Num(top[i - 1]["ExperiencePoints"]) ?? 0) * factor);
+        if ((d["_simulationData"] as JsonObject)?["RequiredExperiencePerLevel"] is JsonArray sim)
+            for (int i = Math.Max(vanilla, 1); i < sim.Count; i++)
+                sim[i] = (long)Math.Round((J.Num(sim[i - 1]) ?? 0) * factor);
+        log.Add($"  {objName}: XP for levels {vanilla + 1}+ ×{Val.Fmt(factor)} per level -> {string.Join(", ", top.Skip(vanilla - 1).Select(x => Val.Fmt(J.Num(x["ExperiencePoints"]) ?? 0)))}");
     }
 
     static string Fmt(List<double> v) => string.Join(", ", v.Select(x => Val.Fmt(Math.Round(x, 4))));

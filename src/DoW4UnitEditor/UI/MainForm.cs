@@ -843,7 +843,13 @@ public sealed class MainForm : Form
             d.Edit("Number of levels", new EditSpec
             {
                 Target = o.Veterancy.Id, Field = "levels", Original = o.Veterancy.Xp.Count, Current = u.Veterancy.Xp.Count, Integer = true,
-            }, "EXPERIMENTAL – more than 10 may be capped or crash the game; new levels continue the last step");
+            }, "levels above 10 work in game (level icon stays blank); new levels continue the last step");
+            {
+                var spec = new EditSpec { Target = o.Veterancy.Id, Field = "levels_xp", Original = 0, Current = 0 };
+                var ex = changes.LastOrDefault(c => c.Key == spec.Key);
+                if (ex != null) { try { spec.Current = ChangeEngine.Calc(1, ex.Value); } catch (ChangeException) { } }
+                d.Edit("XP factor for extra levels", spec, "0 = continue the last XP step; e.g. 1.2 = each extra level needs 20 % more XP than the one before");
+            }
             for (int i = 0; i < o.Veterancy.Xp.Count && i < u.Veterancy.Xp.Count; i++)
                 d.Edit($"XP for level {i + 1}", new EditSpec
                 {
@@ -1021,7 +1027,11 @@ public sealed class MainForm : Form
                     var spec = new EditSpec { Target = target, Field = "levels", Original = lv[0].Key, Current = lv[0].Key, Integer = true };
                     var ex = changes.LastOrDefault(c => c.Key == spec.Key);
                     if (ex != null) { try { spec.Current = Math.Round(ChangeEngine.Calc(lv[0].Key, ex.Value)); } catch (ChangeException) { } }
-                    d.Edit("Number of levels", spec, "EXPERIMENTAL – vanilla: " + string.Join(", ", lv.Select(g => $"{g.Count()}× {g.Key}")));
+                    d.Edit("Number of levels", spec, "vanilla: " + string.Join(", ", lv.Select(g => $"{g.Count()}× {g.Key}")) + " · level icon above 10 stays blank");
+                    var xs = new EditSpec { Target = target, Field = "levels_xp", Original = 0, Current = 0 };
+                    var xe = changes.LastOrDefault(c => c.Key == xs.Key);
+                    if (xe != null) { try { xs.Current = ChangeEngine.Calc(1, xe.Value); } catch (ChangeException) { } }
+                    d.Edit("XP factor for extra levels", xs, "0 = continue the last XP step; e.g. 1.2 = each extra level needs 20 % more XP than the one before");
                 }
                 foreach (var eff in VetEffects.All)
                 {
