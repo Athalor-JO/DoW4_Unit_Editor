@@ -12,8 +12,8 @@ stats of **Warhammer 40,000: Dawn of War IV** for skirmish and campaign play.
 | Phase | Content | State |
 |---|---|---|
 | 1 | Read & link game data (units → models → weapons, veterancy, build costs, research …) | done |
-| 2 | Read-only browser UI | **in progress** |
-| 3 | Editing, profiles, apply / restore | planned |
+| 2 | Read-only browser UI | done |
+| 3 | Editing, profiles, apply / restore | **in progress** |
 | 4 | Release builds | planned |
 
 ## Download
@@ -23,7 +23,7 @@ Every push builds a single-file `DoW4UnitEditor.exe` (no installation, no .NET n
 * **Releases** → the newest `preview-…` pre-release, or
 * **Actions** → latest run → *Artifacts*.
 
-## Usage (phase 2)
+## Usage
 
 1. Start `DoW4UnitEditor.exe` – it is portable, put it in any folder.
 2. **Browse…** → select the Dawn of War IV folder (the one containing `version.txt`;
@@ -31,12 +31,17 @@ Every push builds a single-file `DoW4UnitEditor.exe` (no installation, no .NET n
 3. The first scan reads all asset bundles (a few minutes) and stores `data_cache.jsonl.gz`
    next to the exe. Later starts use the cache until the game is updated.
 4. Pick a faction tile, then a unit / building / research / upgrade.
+5. Double-click a value to change it. Changes are collected in a change list
+   (Profile → Edit change list, also supports wildcards like `unit_ork_*_default armor = +1`).
+6. **Apply to game** writes the changes; **Restore originals** puts the original files back.
+   Originals are kept in `backup\` next to the exe. Profiles are saved in `profiles\`.
 
 Shown values are the **skirmish values** (the game's skirmish overrides applied);
 where they differ, the base value is shown as a note.
 
 The tool writes only into its own folder (`settings.json`, `data_cache.jsonl.gz`,
-`scan_errors.txt`). Delete the folder to remove it completely.
+`scan_errors.txt`, `profiles\`, `backup\`) and – on Apply – into the bundle
+files it changes. Restore originals before deleting the tool folder.
 
 ## Repository layout
 
