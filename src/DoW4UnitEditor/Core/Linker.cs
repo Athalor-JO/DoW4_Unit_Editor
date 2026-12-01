@@ -129,13 +129,19 @@ public static class Linker
             var v = new Veterancy { Id = name };
             foreach (var x in J.Arr(d["RequiredExperiencePerLevel"]))
                 v.Xp.Add((int)(J.Num(x?["ExperiencePoints"]) ?? 0));
+            var cls = Refs(d).ToDictionary(r => J.Long(r["rid"]) ?? 0, ClassOf);
             int i = 0;
             foreach (var b in J.Arr(d["LevelBuffs"]))
             {
-                var vals = J.Arr(b?["ModifiersPerLevel"]).Select(m =>
+                var ms = J.Arr(b?["ModifiersPerLevel"]).ToList();
+                bool rel = ms.Any(m => NZ(J.Num(m?["RelativeModifier"])) != null);
+                bool abs = !rel && ms.Any(m => NZ(J.Num(m?["AbsoluteModifier"])) != null);
+                var vals = ms.Select(m =>
                     NZ(J.Num(m?["RelativeModifier"])) ?? NZ(J.Num(m?["AbsoluteModifier"])) ?? NZ(J.Num(m?["MultiplicativeModifier"])) ?? 0).ToList();
+                var stat = J.Arr(b?["BuffComponents"]).Select(c => cls.GetValueOrDefault(J.Long(c?["rid"]) ?? 0, ""))
+                    .FirstOrDefault(c => c.EndsWith("BuffComponentData") && c != "BuffComponentData") ?? "";
                 if (vals.Any(x => x != 0))
-                    v.Buffs.Add(new VetBuff { Name = J.Str(b?["BuffName"]), PerLevel = vals.Select(x => Math.Round(x, 4)).ToList(), Obj = name, Path = $"LevelBuffs[{i}]" });
+                    v.Buffs.Add(new VetBuff { Name = J.Str(b?["BuffName"]), PerLevel = vals.Select(x => Math.Round(x, 4)).ToList(), Obj = name, Path = $"LevelBuffs[{i}]", Class = stat, Absolute = abs });
                 i++;
             }
             return v;
@@ -238,6 +244,23 @@ public static class Linker
                 mem.AmountObj = n; mem.AmountPath = $"Vehicles[{i++}].Amount";
                 u.Squad.Add(mem);
             }
+            foreach (var r in Refs(d).Where(r => ClassOf(r) == "ExecuteAbilityOrder"))
+            {
+                var an = M.NameOf(r["data"]?["Ability"]);
+                var ad = an != null && an.Contains("reinforcement") ? M.Data(an) : null;
+                if (ad == null) continue;
+                u.ReinforceAbility = an;
+                var asd = ad["SimulationData"] as JsonObject;
+                if (J.Num(ad["SpawnInterval"]) is double si && si > 0) u.ReinforceInterval = new Val { V = si, Obj = an, Path = "SpawnInterval" };
+                if (asd != null)
+                {
+                    u.ReinforceCost = Plain(asd, "CostPercent", an, "SimulationData.CostPercent");
+                    u.ReinforceAid = Plain(asd, "AidAmount", an, "SimulationData.AidAmount");
+                }
+                break;
+            }
+            u.Category = ChangeEngine.IsHeroName(n) || (u.ReinforceAbility?.Contains("hero_reinforcement") ?? false) ? "heroes"
+                       : J.Arr(d["Vehicles"]).Any() ? "vehicles" : "infantry";
             var vet = M.NameOf(d["VeterancyData"]);
             if (vet != null)
             {
@@ -343,9 +366,14 @@ public static class Linker
         {
             try
             {
-                var ovc = Costs(JsonNode.Parse(ov.Raw));
+                // the override patches the cost list: listed resources use the override value
+                // ("NaN" = keep the base value), resources it does not list keep their base value.
+                // WAAAGH! entries are unlock thresholds (needed, not spent) and are usually not listed.
+                var merged = new Dictionary<string, double>(c.V);
+                foreach (var (t, a) in CostArray.Parse(ov.Raw))
+                    if (!double.IsNaN(a)) merged[Res.Key(t)] = a;
                 c.Base = c.V;
-                c.V = ovc;
+                c.V = merged;
             }
             catch (JsonException) { }
         }

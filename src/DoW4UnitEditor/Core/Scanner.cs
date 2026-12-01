@@ -35,7 +35,9 @@ public sealed class Scanner
         public List<string> Errors = new();
     }
 
-    public Result Scan(string gameFolder, IProgress<(int done, int total, string current)> progress, CancellationToken ct)
+    /// <param name="originalPath">maps a bundle (relative path) to the file to read - the backup if the bundle is modded,
+    /// so the scan always sees the original values</param>
+    public Result Scan(string gameFolder, Func<string, string> originalPath, IProgress<(int done, int total, string current)> progress, CancellationToken ct)
     {
         var res = new Result();
         var bundles = Directory.EnumerateFiles(gameFolder, "*.bundle", SearchOption.AllDirectories)
@@ -51,7 +53,7 @@ public sealed class Scanner
             var am = new AssetsManager();
             try
             {
-                var bun = am.LoadBundleFile(todo[i].FullName, true);
+                var bun = am.LoadBundleFile(originalPath?.Invoke(rel) ?? todo[i].FullName, true);
                 int dirCount = bun.file.BlockAndDirInfo.DirectoryInfos.Count();
                 for (int d = 0; d < dirCount; d++)
                 {

@@ -8,10 +8,13 @@ namespace DoW4UnitEditor.Core;
 public sealed class AppSettings
 {
     public string GameFolder { get; set; }
+    public string ProfilePath { get; set; }
 
     public static string AppFolder => AppContext.BaseDirectory;
     public static string SettingsPath => Path.Combine(AppFolder, "settings.json");
     public static string CachePath => Path.Combine(AppFolder, "data_cache.jsonl.gz");
+    public static string ProfilesFolder => Path.Combine(AppFolder, "profiles");
+    public static string AutosavePath => Path.Combine(ProfilesFolder, "_autosave.txt");
 
     public static AppSettings Load()
     {

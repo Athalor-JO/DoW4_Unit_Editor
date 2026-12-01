@@ -46,7 +46,7 @@ public static class Res
     public static string Key(int t) => ByType.TryGetValue(t, out var k) ? k : $"res{t}";
     public static string Label(string key) => key switch
     {
-        "req" => "Requisition", "power" => "Power", "waaagh" => "WAAAGH!",
+        "req" => "Requisition", "power" => "Power", "waaagh" => "WAAAGH! (needed)",
         "noosphere" => "Noosphere", "dominion" => "Dominion", _ => key,
     };
 }
@@ -82,6 +82,8 @@ public sealed class VetBuff
     public string Name;
     public List<double> PerLevel = new();
     public string Obj, Path;
+    public string Class;     // stat class, e.g. AllDamageBuffComponentData
+    public bool Absolute;    // flat value instead of a fraction
 }
 
 public sealed class BuildOption
@@ -108,6 +110,11 @@ public sealed class Unit
     public Val Armor, Invuln, Vision, Range, Upkeep, RetreatTime, NoosphereLevel;
     public List<Member> Squad = new();
     public Veterancy Veterancy, VeterancyCampaign;
+    /// <summary>Reinforcement / repair ability (shared by many units).</summary>
+    public string ReinforceAbility;
+    /// <summary>infantry, vehicles or heroes (heroes: "uniq" units and units with a hero reinforcement).</summary>
+    public string Category = "infantry";
+    public Val ReinforceInterval, ReinforceCost, ReinforceAid;
     public List<BuildOption> Build = new();
     public List<Upgrade> Wargear = new();
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Id : Name.Replace("[Base] ", "");

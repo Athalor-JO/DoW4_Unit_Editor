@@ -192,8 +192,9 @@ def calc(old, spec):
     return new
 
 
-def fix_override(container, key, value):
-    """Update a skirmish override entry like 'Int|OVERRIDE_KEY_Health|260' if present."""
+def fix_override(container, key, value, spec=None):
+    """Update a skirmish override entry like 'Int|OVERRIDE_KEY_Health|260' if present.
+    With spec, relative changes (x1.5, +10) are computed from the override's own value."""
     if not key or not isinstance(container, dict):
         return False
     ov = container.get("_skirmishOverrides", {}).get("_serializedOverrideEntries")
@@ -207,15 +208,18 @@ def fix_override(container, key, value):
                 arr = json.loads(parts[2])
                 rtype, amount = value  # (resource type or None for first entry, amount)
                 hit = next((a for a in arr if rtype is None or a["TypeOfResource"] == rtype), None)
-                if hit is None:
-                    arr.append({"TypeOfResource": rtype, "Amount": float(amount)})
-                else:
-                    hit["Amount"] = float(amount)
+                if hit is not None:
+                    # the game writes "NaN" (string) for "keep base value"
+                    old = float(hit["Amount"]) if isinstance(hit["Amount"], str) else hit["Amount"]
+                    v = calc(old, spec) if spec else float(amount)
+                    hit["Amount"] = "NaN" if v != v else float(round(v))
                 ov[i] = f"{typ}|{key}|{json.dumps(arr, separators=(',', ':'))}"
             elif typ == "Int":
-                ov[i] = f"Int|{key}|{int(round(value))}"
+                v = calc(float(parts[2]), spec) if spec else value
+                ov[i] = f"Int|{key}|{int(round(v))}"
             else:
-                ov[i] = f"{typ}|{key}|{float(value)}"
+                v = calc(float(parts[2]), spec) if spec else value
+                ov[i] = f"{typ}|{key}|{float(v)}"
             return True
     return False
 
@@ -242,7 +246,7 @@ def set_cost(arr, field, spec, okey_container, okey, label, log, src):
         return False
     old = entry["Amount"]
     entry["Amount"] = float(round(calc(old, spec)))
-    done = fix_override(okey_container, okey, (entry["TypeOfResource"] if rtype is None else rtype, entry["Amount"])) if okey else False
+    done = fix_override(okey_container, okey, (entry["TypeOfResource"] if rtype is None else rtype, entry["Amount"]), spec) if okey else False
     rname = next((k for k, v in RESOURCES.items() if v == entry["TypeOfResource"] and k != "requisition"), str(entry["TypeOfResource"]))
     log(f"  {label}: {rname} cost {old} -> {entry['Amount']}" + ("  (+skirmish override)" if done else ""))
     return True
@@ -323,7 +327,7 @@ def apply_to(data, name, c, kind, log):
         if fl == "time":
             old = sd["_buildTime"]
             sd["_buildTime"] = calc(old, c.value)
-            fix_override(sd, "OVERRIDE_KEY_Duration", sd["_buildTime"])
+            fix_override(sd, "OVERRIDE_KEY_Duration", sd["_buildTime"], c.value)
             log(f"  build {uid} (in {name}): time {old} -> {sd['_buildTime']}")
         elif not set_cost(sd["_buildCost"], fl, c.value, sd, "OVERRIDE_KEY_ResourceCost",
                           f"build {uid} (in {name})", log, c.src):
@@ -419,7 +423,7 @@ def apply_to(data, name, c, kind, log):
     toks = path_tokens(path)
     if len(toks) > 1:
         container = get_path(data, ".".join(str(t) for t in toks[:1]))
-    done = fix_override(container, okey, new) if okey else False
+    done = fix_override(container, okey, new, c.value) if okey else False
     log(f"  {name}: {path} {old} -> {new}" + ("  (+skirmish override)" if done else ""))
     if not okey:
         left = [e for e in overrides_of(container if isinstance(container, dict) else {})]
