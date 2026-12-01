@@ -176,7 +176,7 @@ public static class ChangeEngine
         }
 
         var idx = new ObjIndex(objs);
-        _types = null; _objs = objs; _result = res;
+        _types = null; _objs = objs; _result = res; _levelsXpDone = new();
         var buildRefs = idx.BuildRefs;
 
         // the XP factor for extra levels needs the levels to exist first
@@ -364,11 +364,13 @@ public static class ChangeEngine
                 // veterancy files of these units (skirmish twin where it exists)
                 var byName = objs.Where(o => o.Name.StartsWith("vet_")).GroupBy(o => o.Name).ToDictionary(g => g.Key, g => g.First());
                 var vets = new HashSet<string>();
+                var vetCats = VetCategories(objs, idx, fac);
                 foreach (var u in units)
                 {
                     var pid = J.Long(u.Data["VeterancyData"]?["m_PathID"]);
                     if (pid == null || !idx.NameByPid.TryGetValue(pid.Value, out var vn)) continue;
                     if (!vn.StartsWith($"vet_{fac}_", StringComparison.OrdinalIgnoreCase)) continue;   // shared/debug files
+                    if (vetCats.TryGetValue(vn, out var vc) && !vc.Contains(cat)) continue;            // e.g. a hero's Last Stand variant
                     vets.Add(vn);
                     if (byName.ContainsKey(vn + "_skirmish")) vets.Add(vn + "_skirmish");
                 }
@@ -453,6 +455,36 @@ public static class ChangeEngine
 
     static bool IsVehicleUnit(RawObject u) => J.Arr(u.Data["Vehicles"]).Any();
 
+    /// <summary>
+    /// Which categories a veterancy file belongs to. A file can be used by several unit variants
+    /// (e.g. a hero's skirmish unit and its Last Stand copy, which counts as infantry). The skirmish
+    /// variants (_default) decide; without them the variants except Last Stand (_tls); else all.
+    /// A file used by skirmish units of two categories stays in both (e.g. vet_imp_sentinel is also
+    /// the veterancy of the Imperial Commander and Veteran heroes in skirmish).
+    /// </summary>
+    static Dictionary<string, HashSet<string>> VetCategories(List<RawObject> objs, ObjIndex idx, string fac)
+    {
+        var users = new Dictionary<string, List<(string Unit, string Cat)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in objs)
+        {
+            if (!o.Name.StartsWith($"unit_{fac}_", StringComparison.OrdinalIgnoreCase) || o.Data["SimulationData"] is not JsonObject) continue;
+            var pid = J.Long(o.Data["VeterancyData"]?["m_PathID"]);
+            if (pid == null || !idx.NameByPid.TryGetValue(pid.Value, out var vn)) continue;
+            if (!users.TryGetValue(vn, out var l)) users[vn] = l = new();
+            l.Add((o.Name, UnitCategory(o, idx)));
+        }
+        static bool IsTls(string n) => n.EndsWith("_tls", StringComparison.OrdinalIgnoreCase) || n.Contains("_tls_", StringComparison.OrdinalIgnoreCase);
+        var res = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (vn, l) in users)
+        {
+            var pick = l.Where(x => x.Unit.EndsWith("_default", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (pick.Count == 0) pick = l.Where(x => !IsTls(x.Unit)).ToList();
+            if (pick.Count == 0) pick = l;
+            res[vn] = pick.Select(x => x.Cat).ToHashSet();
+        }
+        return res;
+    }
+
     public static bool IsHeroName(string unit) => unit.Contains("uniq", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>infantry / vehicles / heroes - heroes: "uniq" units or units using a hero reinforcement ability.</summary>
@@ -476,17 +508,26 @@ public static class ChangeEngine
 
     // ------------------------------------------------------------------ value math
 
+    /// <summary>Largest value a change may produce from a normal game value (guards against typos like 1e10).</summary>
+    const double MaxValue = 1e9;
+
     public static double Calc(double old, string spec)
     {
         spec = spec.Trim();
         bool pct = spec.EndsWith("%");
         if (pct) spec = spec[..^1].Trim();
-        double P(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d
+        // NaN / Infinity are accepted by double.TryParse but would corrupt the game data
+        double P(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d
             : throw new ChangeException($"'{s}' is not a number");
         if (spec.Length == 0) throw new ChangeException("empty value");
-        if ("xX*".Contains(spec[0])) return old * P(spec[1..]);
-        if ((spec[0] == '+' || spec[0] == '-') && !pct) return old + P(spec);
-        return pct ? P(spec) / 100 : P(spec);
+        double r;
+        if ("xX*".Contains(spec[0])) r = old * P(spec[1..]);
+        else if ((spec[0] == '+' || spec[0] == '-') && !pct) r = old + P(spec);
+        else r = pct ? P(spec) / 100 : P(spec);
+        // NaN only comes from a NaN override ("keep base value") and stays NaN on purpose
+        if (double.IsInfinity(r) || (Math.Abs(r) > MaxValue && !(Math.Abs(old) > MaxValue)))
+            throw new ChangeException($"'{spec}' gives {r:G4}, which is out of range (max {MaxValue:G0})");
+        return r;
     }
 
     static JsonNode NumLike(JsonNode old, double v)
@@ -640,6 +681,8 @@ public static class ChangeEngine
 
     [ThreadStatic] static VetEffects.TypeIndex _types;
     [ThreadStatic] static List<RawObject> _objs;
+    // vet files that already got an XP factor (a file can be in two groups, e.g. a hero that is also infantry)
+    [ThreadStatic] static HashSet<string> _levelsXpDone;
     [ThreadStatic] static Result _result;
 
     static void ApplyObject(Change c, RawObject w, List<string> log)
@@ -687,6 +730,7 @@ public static class ChangeEngine
             }
             if (fl == "levels_xp")
             {
+                if (!_levelsXpDone.Add(name + "|" + c.Value)) return;
                 var orig = _objs.FirstOrDefault(o => o.Name == name);
                 int vanilla = orig != null ? J.Arr(orig.Data["RequiredExperiencePerLevel"]).Count() : 10;
                 VetEffects.ScaleExtraLevelXp(d, name, vanilla, Calc(1, c.Value), log);

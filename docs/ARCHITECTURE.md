@@ -85,8 +85,14 @@ MonoBehaviour type lists the ref types it uses in `TypeDependencies`. Both are u
 
 ## Backups and game updates
 
-`Core/ModManager.cs` copies each bundle to `backup\` before its first change and records SHA-256
-hashes of the original and the written file in `applied.json`. Every apply writes from the
+`Core/ModManager.cs` copies each bundle to `backup\<game folder>-<id>\` (one folder per game
+installation, `<id>` = start of a SHA-256 of the full path) before its first change and records SHA-256
+hashes of the original and the written file in `applied.json` (written atomically via a `.tmp` file).
+Backups of 1.0.0 (directly in `backup\`) are moved there the first time that game folder is opened.
+Safety rules: bundle paths must be relative `.bundle` paths inside the folder; a damaged
+`applied.json`, or an old backup without a record, blocks apply and restore (the user repairs the
+game files via Steam first), so a modded file can never become the "original"; locked game files
+(game running) stop an apply before anything is written. Every apply writes from the
 backups. Bundles that are no longer part of the profile are restored. If the game file is neither
 the original nor the written file, the game was updated or verified. The new file then becomes
 the original.

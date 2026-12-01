@@ -26,7 +26,8 @@ re-applied after game updates.
 
 ## Quick start
 
-1. Download `DoW4UnitEditor.exe` from the [Releases](../../releases) page. It needs no installation and no .NET.
+1. Download `DoW4UnitEditor.exe` (or `DoW4UnitEditor-win-x64.zip`, then unpack it) from the
+   [Releases](../../releases) page. It needs no installation and no .NET.
    Put it in its own folder: it keeps its settings, cache, profiles and backups next to itself.
 2. Start it. The Steam installation of Dawn of War IV is found automatically. If not:
    **Browse…** → the game folder (Steam: right-click the game → Manage → Browse local files).
@@ -45,6 +46,8 @@ re-applied after game updates.
 > update the tool rereads the game data on its next start; then just click *Apply* again.
 >
 > **Windows SmartScreen** may warn because the exe is not signed: "More info" → "Run anyway".
+> To check that your download is the official build, compare its SHA-256 (PowerShell:
+> `Get-FileHash DoW4UnitEditor.exe`) with `SHA256SUMS.txt` on the release page.
 
 ## Profiles
 
@@ -92,15 +95,15 @@ More detail: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 | `settings.json` | game folder, last profile |
 | `data_cache.jsonl.gz` | cached game data (rebuilt after game updates) |
 | `profiles\` | your profiles, `_autosave.txt` = current state |
-| `backup\` | original game files + `applied.json` (hashes to detect game updates) |
+| `backup\<game folder>-<id>\` | original game files + `applied.json` (hashes to detect game updates), one folder per game installation |
 | `scan_errors.txt`, `crash_log.txt` | only if something went wrong |
 
-The tool writes nowhere else, apart from the game files it changes on *Apply*.
+The tool writes nowhere else (no installation, no registry, no temp files), apart from the game files it changes on *Apply*.
 Restore the originals before deleting the tool folder.
 
 ## Building from source
 
-Requires the .NET 8 SDK on Windows.
+Requires the .NET 10 SDK on Windows.
 
 ```text
 dotnet publish src/DoW4UnitEditor/DoW4UnitEditor.csproj -c Release -r win-x64 --self-contained true ^

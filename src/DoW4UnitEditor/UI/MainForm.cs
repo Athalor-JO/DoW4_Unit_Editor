@@ -510,7 +510,12 @@ public sealed class MainForm : Form
 
     void UpdateModsLabel()
     {
-        if (mods?.ModsActive == true)
+        if (mods?.StateError != null)
+        {
+            lblMods.Text = "⚠ Backup problem – Apply/Restore blocked (click Apply for details)";
+            lblMods.ForeColor = Color.Firebrick;
+        }
+        else if (mods?.ModsActive == true)
         {
             var p = mods.Current.Profile;
             lblMods.Text = $"● Mods active ({mods.Current.Bundles.Count} files{(string.IsNullOrEmpty(p) ? "" : ", " + p)})";

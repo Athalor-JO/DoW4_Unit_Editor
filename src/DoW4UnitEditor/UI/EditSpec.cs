@@ -28,7 +28,7 @@ public sealed class EditSpec
     {
         raw = 0;
         var s = (input ?? "").Trim().TrimEnd('%').Trim().Replace(',', '.').Replace(" ", "");
-        if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var shown)) return false;
+        if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var shown) || !double.IsFinite(shown)) return false;
         if (GroupPercent) { raw = shown / 100; return raw > -1; }
         raw = shown / Scale;
         if (Integer) raw = Math.Round(raw, MidpointRounding.AwayFromZero);

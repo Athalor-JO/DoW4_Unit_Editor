@@ -285,7 +285,7 @@ public static class VetEffects
             }
         }
         var xp = J.Arr(d["RequiredExperiencePerLevel"]).Select(x => Val.Fmt(J.Num(x?["ExperiencePoints"]) ?? 0));
-        log.Add($"  {objName}: levels {old} -> {n} (XP {string.Join(", ", xp)})");
+        log.Add($"  {objName}: levels {old} -> {n} (XP continued linearly: {string.Join(", ", xp)})");
     }
 
     /// <summary>XP for the levels beyond the vanilla count grows by a factor per level:
@@ -300,7 +300,9 @@ public static class VetEffects
         if ((d["_simulationData"] as JsonObject)?["RequiredExperiencePerLevel"] is JsonArray sim)
             for (int i = Math.Max(vanilla, 1); i < sim.Count; i++)
                 sim[i] = (long)Math.Round((J.Num(sim[i - 1]) ?? 0) * factor);
-        log.Add($"  {objName}: XP for levels {vanilla + 1}+ ×{Val.Fmt(factor)} per level -> {string.Join(", ", top.Skip(vanilla - 1).Select(x => Val.Fmt(J.Num(x["ExperiencePoints"]) ?? 0)))}");
+        // final XP of all levels (the "levels" and "xp" lines before show the values before this factor)
+        var v = top.Select(x => Val.Fmt(J.Num(x["ExperiencePoints"]) ?? 0)).ToList();
+        log.Add($"  {objName}: XP factor ×{Val.Fmt(factor)} from level {vanilla + 1} -> final XP: levels 1–{vanilla}: {string.Join(", ", v.Take(vanilla))} | levels {vanilla + 1}–{v.Count}: {string.Join(", ", v.Skip(vanilla))}");
     }
 
     const string AddModelClass = "AddDefaultModelToUnitActionConfigData";
