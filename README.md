@@ -68,3 +68,9 @@ tools/                   Python reference tools (dump, link, command-line mod to
 `tools/` contains the original command-line tools (Python 3.12 + UnityPy). They use the
 same cache format, so `dow4_mod.py` can work with the app's `data_cache.jsonl.gz`
 (rename it to `dow4_dump.jsonl.gz`). See the docstrings in each script.
+
+## Project knowledge
+
+Findings about the game data (prefixes, overrides, veterancy, WAAAGH! thresholds …) and the overall
+project state are kept in the claude.ai project "DOW4 Modding" (`DoW4_Modding_Wissen.md`), not in
+this repository. This repository holds the tool: code, `README.md`, `ROADMAP.md`.
