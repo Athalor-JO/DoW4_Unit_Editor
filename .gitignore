@@ -1,0 +1,13 @@
+bin/
+obj/
+publish/
+*.user
+.vs/
+build.log
+# local data, never commit game content
+*.bundle
+*.jsonl.gz
+data_cache*
+settings.json
+backup/
+lookup.csv

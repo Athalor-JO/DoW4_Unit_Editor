@@ -1,0 +1,28 @@
+# My Dawn of War IV mod
+# One change per line:   <target>   <field>   = <value>
+# Remove the # in front of a line to activate it.
+# Values: 15 (set)  x1.5 (multiply)  +20 / -20 (add)  25% (= 0.25)
+# Find names with:  py -3.12 dow4_mod.py find choppaboy
+# See all values:   py -3.12 dow4_mod.py show unit_ork_choppaboy_choppa_default
+
+# --- Units (squad size, armor, ...) ---
+#unit_ork_choppaboy_choppa_default        squad  = 15
+#unit_ork_choppaboy_*                     armor  = +1
+
+# --- Health per model ---
+#md_spm_intercessor_*                     health = x1.2
+
+# --- Build cost / time (lives in the building) ---
+#build unit_spm_intercessor_boltrifle_default   cost = 350
+#build unit_spm_intercessor_boltrifle_default   time = x0.5
+
+# --- Veterancy ---
+#vet_spm_intercessor                      DMG/level = 10%
+#vet_ork_choppaboy_skirmish               xp = x0.5
+
+# --- Research ---
+#res_ork_veterancy_basicboys_1            startlevel = 3
+#res_ork_veterancy_basicboys_1            cost = x0.5
+
+# --- Weapons ---
+#wpn_ork_choppaboy_slugga                 damage = x1.5
