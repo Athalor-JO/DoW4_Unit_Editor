@@ -7,7 +7,7 @@
 - [x] Effect types are copied from a donor bundle when the unit's bundle does not know them
       (e.g. damage for Orks / Necrons / AdMech)
 - [x] Faction-wide veterancy effects (faction overview: "Veterancy: DMG per level" etc.)
-- [x] Skirmish cost overrides replace the cost list (missing resources = not charged, e.g. WAAAGH!)
+- [x] WAAAGH! in costs = unlock threshold (shown as "needed"); skirmish overrides keep unlisted resources
 - [ ] **In-game test**: same-bundle effect (SPM DMG on a unit without it), then foreign type (Ork DMG)
 - [ ] Verify which effects really work (ARMOR, AP, INVULN, MODELS are guesses from other buffs)
 - [ ] Steam folder auto-detection

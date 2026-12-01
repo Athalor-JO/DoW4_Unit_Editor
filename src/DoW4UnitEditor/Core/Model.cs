@@ -46,7 +46,7 @@ public static class Res
     public static string Key(int t) => ByType.TryGetValue(t, out var k) ? k : $"res{t}";
     public static string Label(string key) => key switch
     {
-        "req" => "Requisition", "power" => "Power", "waaagh" => "WAAAGH!",
+        "req" => "Requisition", "power" => "Power", "waaagh" => "WAAAGH! (needed)",
         "noosphere" => "Noosphere", "dominion" => "Dominion", _ => key,
     };
 }

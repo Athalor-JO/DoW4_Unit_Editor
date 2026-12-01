@@ -349,15 +349,12 @@ public static class Linker
         {
             try
             {
-                // the override replaces the cost list: listed resources use the override value
-                // ("NaN" = keep the base value), resources it does not list are not charged
-                // (e.g. Skirmish units without a Waaagh entry - confirmed in game)
-                var merged = new Dictionary<string, double>();
+                // the override patches the cost list: listed resources use the override value
+                // ("NaN" = keep the base value), resources it does not list keep their base value.
+                // WAAAGH! entries are unlock thresholds (needed, not spent) and are usually not listed.
+                var merged = new Dictionary<string, double>(c.V);
                 foreach (var (t, a) in CostArray.Parse(ov.Raw))
-                {
-                    var k = Res.Key(t);
-                    merged[k] = double.IsNaN(a) ? c.V.GetValueOrDefault(k, 0) : a;
-                }
+                    if (!double.IsNaN(a)) merged[Res.Key(t)] = a;
                 c.Base = c.V;
                 c.V = merged;
             }

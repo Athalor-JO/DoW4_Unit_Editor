@@ -43,8 +43,9 @@ If the unit's bundle does not know the effect type yet, the tool copies the type
 another game bundle – this is the most experimental part, test with *Restore originals* at hand.
 
 Shown values are the **skirmish values** (the game's skirmish overrides applied);
-where they differ, the base value is shown as a note. A skirmish cost override replaces the
-whole cost list: resources it does not list (e.g. WAAAGH! for most Ork units) are not charged.
+where they differ, the base value is shown as a note. A skirmish cost override only patches
+the resources it lists; the others keep their base value. WAAAGH! in a cost list is an unlock
+threshold (like the AdMech noosphere level), it is not spent.
 
 The tool writes only into its own folder (`settings.json`, `data_cache.jsonl.gz`,
 `scan_errors.txt`, `profiles\`, `backup\`) and – on Apply – into the bundle

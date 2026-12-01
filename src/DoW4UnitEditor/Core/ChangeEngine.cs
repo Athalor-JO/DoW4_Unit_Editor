@@ -518,7 +518,6 @@ public static class ChangeEngine
         double nv = Math.Round(Calc(old, c.Value), MidpointRounding.AwayFromZero);
         entry["Amount"] = JsonValue.Create(nv);
         (double, double)? ov = null;
-        bool notInOverride = false;
         if (overrideContainer != null)
             FixOverride(overrideContainer, "OVERRIDE_KEY_ResourceCost", (_, raw) =>
             {
@@ -534,11 +533,9 @@ public static class ChangeEngine
                     a[i] = (type, n);
                     ov = (o, n);
                 }
-                else notInOverride = true;
                 return CostArray.Write(a);
             });
-        log.Add($"  {label}: {Res.Key(type)} cost {F(old)} -> {F(nv)}" + OvNote(ov)
-                + (notInOverride ? " (not charged in Skirmish: the Skirmish override has no such entry)" : ""));
+        log.Add($"  {label}: {Res.Key(type)} cost {F(old)} -> {F(nv)}" + OvNote(ov));
         return true;
     }
 
