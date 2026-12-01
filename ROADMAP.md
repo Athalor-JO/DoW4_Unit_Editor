@@ -38,6 +38,7 @@
 - [x] crash_log.txt for unexpected errors
 - [x] README: online play, game updates / verify files, SmartScreen
 - [x] "TEST" label removed from extra models per level-up
+- [x] "All factions" tile: faction-wide changes for every faction at once (`group:all:<category>`)
 - [ ] In-game tests: reinforcement, levels_xp, heroes category, Ork DMG (type import outside SPM), ARMOR/AP/INVULN
 - [ ] Game update / verify-files round trip tested
 - [ ] Merge to main, release v1.0.0

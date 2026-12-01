@@ -18,7 +18,7 @@ public sealed class ChangeListDialog : Form
         "unit_: squad armor invuln range vision upkeep retreat_time | md_/vehicle_: health speed aoc | wpn_: damage blast ap\r\n" +
         "vet_: xp, <Buff>/level (e.g. DMG/level = 10%) | res_: cost time startlevel noosphere_level | upg_: cost time | bdg_: health armor\r\n" +
         "build <unit> cost|req|power|waaagh|dominion|time = …   (cost of a unit in every building that builds it)\r\n" +
-        "group:<faction>:infantry|vehicles|buildings|general <field> = x1.1   (faction-wide, all variants – see faction overview)\r\n" +
+        "group:<faction|all>:infantry|vehicles|heroes|buildings|general <field> = x1.1   (faction-wide, all variants – see faction overview)\r\n" +
         "abi_*_reinforcement*: spawn_interval (s per model) reinforce_cost (0.75 = 75 %) aid   |  vet_x levels = 12  levels_xp = 1.2  models_per_level = 1\r\n" +
         "Vet effects: vet_x +DMG/level = 5%  (add/set)   vet_x -DMG/level = 0  (remove)   list: = 0,0,1,1,1,2,2,2,3,3\r\n" +
         "  effects: " + string.Join(" ", VetEffects.All.Select(e => e.Key)) + "   · also group:<faction>:infantry +DMG/level = 5%";

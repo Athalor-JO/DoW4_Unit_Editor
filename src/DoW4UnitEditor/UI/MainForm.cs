@@ -76,6 +76,7 @@ public sealed class MainForm : Form
         ("nec", "Necrons", Color.FromArgb(30, 120, 100)),
         ("adm", "Adeptus Mechanicus", Color.FromArgb(150, 40, 40)),
         ("imp", "Imperial Guard", Color.FromArgb(110, 95, 55)),
+        ("all", "All factions", Color.FromArgb(70, 70, 70)),
     };
 
     public MainForm()
@@ -607,12 +608,12 @@ public sealed class MainForm : Form
 
     // ================================================================= lists
 
-    Faction P => prev != null && currentKey != null ? prev[currentKey] : null;
-    Faction O => orig != null && currentKey != null ? orig[currentKey] : null;
+    Faction P => prev != null && currentKey != null ? prev.GetValueOrDefault(currentKey) : null;
+    Faction O => orig != null && currentKey != null ? orig.GetValueOrDefault(currentKey) : null;
 
     void SelectFaction(string key)
     {
-        if (orig == null || !orig.ContainsKey(key)) return;
+        if (orig == null || (key != "all" && !orig.ContainsKey(key))) return;
         currentKey = key;
         selected = null;
         foreach (Button b in factionPanel.Controls)
@@ -646,7 +647,13 @@ public sealed class MainForm : Form
     void FillLists()
     {
         var f = P;
-        if (f == null) return;
+        if (f == null)
+        {
+            // "All factions": only the faction-wide overview, no lists
+            foreach (var lv in new[] { lvUnits, lvBuildings, lvResearch, lvUpgrades }) lv.Items.Clear();
+            foreach (TabPage p in tabs.TabPages) p.Text = p.Text.Split(' ')[0];
+            return;
+        }
         Fill(lvUnits, f.Units.Values
             .Where(u => chkVariants.Checked || u.Playable)
             .Where(u => Match(u.DisplayName + " " + u.Id))
@@ -725,7 +732,7 @@ public sealed class MainForm : Form
 
     void RefreshDetail()
     {
-        if (P == null) return;
+        if (P == null) { if (currentKey == "all") ShowFactionOverview(); return; }
         if (selected == null) { ShowFactionOverview(); return; }
         // re-resolve the selected entity in the current preview
         var id = IdOf(selected);
@@ -1040,8 +1047,8 @@ public sealed class MainForm : Form
     void ShowFactionOverview()
     {
         if (currentKey == null || groupIndex == null) return;
-        var fac = Linker.FactionList.First(f => f.Key == currentKey);
-        lblTitle.Text = fac.Name + " – faction-wide changes";
+        var facName = currentKey == "all" ? "All factions" : Linker.FactionList.First(f => f.Key == currentKey).Name;
+        lblTitle.Text = facName + " – faction-wide changes";
         lblId.Text = "Enter a percentage (e.g. 10 or -15). Applies to all variants – skirmish, campaign, Last Stand – relative to each value.";
         var d = new GridBuilder(grid);
         foreach (var cat in ChangeEngine.GroupCategories)

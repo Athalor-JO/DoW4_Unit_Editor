@@ -326,6 +326,12 @@ public static class ChangeEngine
         if (p.Length != 3) throw new ChangeException($"{src}: use  group:<faction>:<category>  (e.g. group:ork:infantry)");
         var fac = p[1].ToLowerInvariant();
         var cat = p[2].ToLowerInvariant();
+        if (fac == "all")
+            // every faction, each with its own rules (shared abilities etc.); objects only once
+            return Linker.FactionList
+                .SelectMany(f => ExpandGroup(idx, $"group:{f.Key}:{cat}", field, src))
+                .DistinctBy(t => (t.Obj.Bundle, t.Obj.PathId, t.Field, t.BuildIdx))
+                .ToList();
         if (!GroupFields.TryGetValue(cat, out var fields))
             throw new ChangeException($"{src}: unknown group '{cat}' – use {string.Join(", ", GroupCategories)}");
         var f = field.ToLowerInvariant();
