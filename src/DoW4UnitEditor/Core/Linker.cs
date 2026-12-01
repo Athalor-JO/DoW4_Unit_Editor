@@ -244,6 +244,21 @@ public static class Linker
                 mem.AmountObj = n; mem.AmountPath = $"Vehicles[{i++}].Amount";
                 u.Squad.Add(mem);
             }
+            foreach (var r in Refs(d).Where(r => ClassOf(r) == "ExecuteAbilityOrder"))
+            {
+                var an = M.NameOf(r["data"]?["Ability"]);
+                var ad = an != null && an.Contains("reinforcement") ? M.Data(an) : null;
+                if (ad == null) continue;
+                u.ReinforceAbility = an;
+                var asd = ad["SimulationData"] as JsonObject;
+                if (J.Num(ad["SpawnInterval"]) is double si && si > 0) u.ReinforceInterval = new Val { V = si, Obj = an, Path = "SpawnInterval" };
+                if (asd != null)
+                {
+                    u.ReinforceCost = Plain(asd, "CostPercent", an, "SimulationData.CostPercent");
+                    u.ReinforceAid = Plain(asd, "AidAmount", an, "SimulationData.AidAmount");
+                }
+                break;
+            }
             var vet = M.NameOf(d["VeterancyData"]);
             if (vet != null)
             {

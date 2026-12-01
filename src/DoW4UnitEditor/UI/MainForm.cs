@@ -796,6 +796,15 @@ public sealed class MainForm : Form
         d.Edit("Upkeep", Spec(u.Id, "upkeep", o.Upkeep, u.Upkeep));
         d.Edit("Forced retreat time", Spec(u.Id, "retreat_time", o.RetreatTime, u.RetreatTime), Note(o.RetreatTime));
         d.Edit("Noosphere level required", Spec(u.Id, "noosphere_level", o.NoosphereLevel, u.NoosphereLevel, true));
+        if (o.ReinforceAbility != null)
+        {
+            var shared = "shared ability " + o.ReinforceAbility + " – changes affect every unit using it";
+            d.Edit("Reinforcement: seconds per model", Spec(o.ReinforceAbility, "spawn_interval", o.ReinforceInterval, u.ReinforceInterval), shared);
+            if (o.ReinforceCost?.V is > 0)
+                d.Edit("Reinforcement: cost (share of model cost)", Spec(o.ReinforceAbility, "reinforce_cost", o.ReinforceCost, u.ReinforceCost, false, 100, "%"), shared);
+            if (o.ReinforceInterval == null && o.ReinforceAid?.V is > 0)
+                d.Edit("Field repair amount", Spec(o.ReinforceAbility, "aid", o.ReinforceAid, u.ReinforceAid), shared);
+        }
 
         d.Group("Build");
         if (o.Build.Count == 0) d.Info("Built in", "-", "not produced by a building (summoned, hero or test unit)");
@@ -831,6 +840,10 @@ public sealed class MainForm : Form
         if (u.Veterancy != null && o.Veterancy != null)
         {
             d.Group("Veterancy – " + o.Veterancy.Id + (o.VeterancyCampaign != null ? "  (skirmish file)" : ""));
+            d.Edit("Number of levels", new EditSpec
+            {
+                Target = o.Veterancy.Id, Field = "levels", Original = o.Veterancy.Xp.Count, Current = u.Veterancy.Xp.Count, Integer = true,
+            }, "EXPERIMENTAL – more than 10 may be capped or crash the game; new levels continue the last step");
             for (int i = 0; i < o.Veterancy.Xp.Count && i < u.Veterancy.Xp.Count; i++)
                 d.Edit($"XP for level {i + 1}", new EditSpec
                 {
@@ -1003,6 +1016,13 @@ public sealed class MainForm : Form
                 catch (ChangeException) { vets = new(); }
                 if (vets.Count == 0) continue;
                 d.Group($"{GroupTitles[cat]} – veterancy effects ({vets.Count} veterancy files)");
+                {
+                    var lv = vets.Select(o => J.Arr(o.Data["RequiredExperiencePerLevel"]).Count()).GroupBy(x => x).OrderByDescending(g => g.Count()).ToList();
+                    var spec = new EditSpec { Target = target, Field = "levels", Original = lv[0].Key, Current = lv[0].Key, Integer = true };
+                    var ex = changes.LastOrDefault(c => c.Key == spec.Key);
+                    if (ex != null) { try { spec.Current = Math.Round(ChangeEngine.Calc(lv[0].Key, ex.Value)); } catch (ChangeException) { } }
+                    d.Edit("Number of levels", spec, "EXPERIMENTAL – vanilla: " + string.Join(", ", lv.Select(g => $"{g.Count()}× {g.Key}")));
+                }
                 foreach (var eff in VetEffects.All)
                 {
                     // vanilla values of all files of this group

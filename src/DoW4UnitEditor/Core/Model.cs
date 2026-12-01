@@ -110,6 +110,9 @@ public sealed class Unit
     public Val Armor, Invuln, Vision, Range, Upkeep, RetreatTime, NoosphereLevel;
     public List<Member> Squad = new();
     public Veterancy Veterancy, VeterancyCampaign;
+    /// <summary>Reinforcement / repair ability (shared by many units).</summary>
+    public string ReinforceAbility;
+    public Val ReinforceInterval, ReinforceCost, ReinforceAid;
     public List<BuildOption> Build = new();
     public List<Upgrade> Wargear = new();
     public string DisplayName => string.IsNullOrWhiteSpace(Name) ? Id : Name.Replace("[Base] ", "");

@@ -12,7 +12,11 @@
 - [x] Fix: imported ref types crashed the game on start (FIRERATE for SPM) - a ref type's
       ScriptTypeIndex is its own position in RefTypes, not a ScriptTypes index
 - [x] Faction overview shows the vanilla veterancy effects per group; editing sets all files
-- [ ] **In-game test** of the fixed type import (SPM FIRERATE, then Ork DMG)
+- [x] In-game (SPM): fixed type import works (FIRERATE), faction-wide flat changes work
+- [ ] EXPERIMENTAL: more veterancy levels (`vet_x levels = 12`, `group:<fac>:infantry levels = 12`) - in-game test
+- [ ] Reinforcement: seconds per model / cost share / heal-repair amount of the reinforcement
+      abilities (`abi_*_reinforcement*`: spawn_interval, reinforce_cost, aid; group fields
+      reinforce_time, reinforce_cost, repair) - in-game test
 - [ ] Verify which effects really work (ARMOR, AP, INVULN, MODELS are guesses from other buffs)
 - [ ] Steam folder auto-detection
 - [ ] "What does my profile change?" diff view before Apply

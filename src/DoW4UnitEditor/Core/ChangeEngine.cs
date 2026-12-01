@@ -133,6 +133,14 @@ public static class ChangeEngine
         {
             ["time"] = ("SimulationData._upgradeTime", "OVERRIDE_KEY_UpgradeTime"),
         },
+        // reinforcement abilities (abi_*_reinforcement*): seconds per model, cost share, heal/repair amount
+        ["abi_"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            ["spawn_interval"] = ("SpawnInterval", null),
+            ["reinforce_cost"] = ("SimulationData.CostPercent", null),
+            ["aid"] = ("SimulationData.AidAmount", null),
+            ["aid_period"] = ("SimulationData.AidPeriod", null),
+        },
     };
 
     public sealed class Result
@@ -279,9 +287,11 @@ public static class ChangeEngine
     public static readonly Dictionary<string, (string Field, string Label)[]> GroupFields = new()
     {
         ["infantry"] = new[] { ("health", "Health"), ("damage", "Weapon damage"), ("armor", "Armor"), ("speed", "Speed"),
-                               ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range") },
+                               ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range"),
+                               ("reinforce_time", "Reinforcement time per model"), ("reinforce_cost", "Reinforcement cost") },
         ["vehicles"] = new[] { ("health", "Health"), ("damage", "Weapon damage"), ("armor", "Armor"), ("speed", "Speed"),
-                               ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range") },
+                               ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range"),
+                               ("repair", "Field repair amount") },
         ["buildings"] = new[] { ("health", "Health"), ("armor", "Armor"), ("cost", "Construction cost (all resources)") },
         ["general"] = new[] { ("research_cost", "Research cost (all resources)"), ("research_time", "Research time"), ("xp", "Veterancy XP needed") },
     };
@@ -301,8 +311,8 @@ public static class ChangeEngine
         if (!GroupFields.TryGetValue(cat, out var fields))
             throw new ChangeException($"{src}: unknown group '{cat}' – use {string.Join(", ", GroupCategories)}");
         var f = field.ToLowerInvariant();
-        bool vetEff = (cat == "infantry" || cat == "vehicles") && (f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level");
-        if (vetEff && VetEffects.Find(field[1..^6]) == null)
+        bool vetEff = (cat == "infantry" || cat == "vehicles") && ((f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level") || f == "levels");
+        if (vetEff && f != "levels" && VetEffects.Find(field[1..^6]) == null)
             throw new ChangeException($"{src}: unknown effect '{field[1..^6]}'. Known: {string.Join(", ", VetEffects.All.Select(x => x.Key))}");
         if (!vetEff && !fields.Any(x => x.Field == f))
             throw new ChangeException($"{src}: group {cat} supports {string.Join(", ", fields.Select(x => x.Field))}");
@@ -358,6 +368,32 @@ public static class ChangeEngine
                 case "upkeep":
                 case "range":
                     res.AddRange(units.Select(o => new GroupTarget { Obj = o, Field = f }));
+                    break;
+                case "reinforce_time":
+                case "reinforce_cost":
+                case "repair":
+                    // reinforcement abilities used by these units - only those no other faction uses
+                    var abiUsers = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+                    foreach (var uo in objs.Where(o => o.Name.StartsWith("unit_")))
+                        foreach (var r in Linker.Refs(uo.Data).Where(r => Linker.ClassOf(r) == "ExecuteAbilityOrder"))
+                        {
+                            var apid = J.Long((r["data"] as JsonObject)?["Ability"]?["m_PathID"]);
+                            if (apid != null && idx.NameByPid.TryGetValue(apid.Value, out var an) && an.Contains("reinforcement") && !an.Contains("hero"))
+                                (abiUsers.TryGetValue(an, out var us) ? us : abiUsers[an] = new()).Add(uo.Name);
+                        }
+                    foreach (var (an, us) in abiUsers.OrderBy(k => k.Key))
+                    {
+                        if (!us.Any(unitNames.Contains)) continue;
+                        if (us.Any(u => !u.StartsWith("unit_" + fac + "_", StringComparison.OrdinalIgnoreCase))) continue;   // shared with other factions
+                        var ao = objs.FirstOrDefault(o => o.Name == an);
+                        if (ao == null) continue;
+                        if (f == "reinforce_time" && (J.Num(ao.Data["SpawnInterval"]) ?? 0) > 0)
+                            res.Add(new GroupTarget { Obj = ao, Field = "spawn_interval" });
+                        if (f == "reinforce_cost" && (J.Num(ao.Data["SimulationData"]?["CostPercent"]) ?? 0) > 0)
+                            res.Add(new GroupTarget { Obj = ao, Field = "reinforce_cost" });
+                        if (f == "repair" && (J.Num(ao.Data["SimulationData"]?["AidAmount"]) ?? 0) > 0)
+                            res.Add(new GroupTarget { Obj = ao, Field = "aid" });
+                    }
                     break;
                 case "cost":
                 case "time":
@@ -597,6 +633,12 @@ public static class ChangeEngine
                 var before = lv.Select(x => J.Num(x["ExperiencePoints"]) ?? 0).ToList();
                 foreach (var x in lv) x["ExperiencePoints"] = NumLike(x["ExperiencePoints"], Calc(J.Num(x["ExperiencePoints"]) ?? 0, c.Value));
                 log.Add($"  {name}: xp [{string.Join(", ", before.Select(F))}] -> [{string.Join(", ", lv.Select(x => F(J.Num(x["ExperiencePoints"]) ?? 0)))}]");
+                return;
+            }
+            if (fl == "levels")
+            {
+                int n = (int)Math.Round(Calc(J.Arr(d["RequiredExperiencePerLevel"]).Count(), c.Value));
+                VetEffects.SetLevels(d, name, n, log);
                 return;
             }
             if (fl.EndsWith("/level"))

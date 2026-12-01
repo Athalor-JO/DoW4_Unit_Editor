@@ -248,5 +248,46 @@ public static class VetEffects
         donors[cls] = donor;
     }
 
+    /// <summary>Changes the number of veterancy levels (EXPERIMENTAL - the game may cap at 10).
+    /// New levels continue the last step: XP grows by the last XP step, every effect by its last step.</summary>
+    public static void SetLevels(JsonObject d, string objName, int n, List<string> log)
+    {
+        if (n < 1 || n > 30) throw new ChangeException($"{objName}: levels must be between 1 and 30");
+        int old = J.Arr(d["RequiredExperiencePerLevel"]).Count();
+        if (n == old) return;
+
+        static double Next(IList<double> v) => v.Count == 0 ? 0 : v.Count == 1 ? v[0] : v[^1] + (v[^1] - v[^2]);
+
+        void Resize(JsonArray arr, Func<List<double>, JsonNode> make, Func<JsonNode, double> read)
+        {
+            if (arr == null || arr.Count == 0) return;
+            while (arr.Count > n) arr.RemoveAt(arr.Count - 1);
+            while (arr.Count < n) arr.Add(make(arr.Select(read).ToList()));
+        }
+
+        // XP lists: [{ExperiencePoints}] and _simulationData.RequiredExperiencePerLevel [numbers]
+        Resize(d["RequiredExperiencePerLevel"] as JsonArray,
+               v => new JsonObject { ["ExperiencePoints"] = (long)Math.Round(Next(v)) },
+               x => J.Num(x?["ExperiencePoints"]) ?? 0);
+        Resize((d["_simulationData"] as JsonObject)?["RequiredExperiencePerLevel"] as JsonArray,
+               v => JsonValue.Create((long)Math.Round(Next(v))),
+               x => J.Num(x) ?? 0);
+        foreach (var b in J.Arr(d["LevelBuffs"]).OfType<JsonObject>())
+        {
+            var ms = b["ModifiersPerLevel"] as JsonArray;
+            if (ms == null || ms.Count == 0) continue;
+            while (ms.Count > n) ms.RemoveAt(ms.Count - 1);
+            while (ms.Count < n)
+            {
+                var m = new JsonObject();
+                foreach (var k in new[] { "AbsoluteModifier", "RelativeModifier", "MultiplicativeModifier" })
+                    m[k] = Math.Round(Next(ms.Select(x => J.Num(x?[k]) ?? 0).ToList()), 6);
+                ms.Add(m);
+            }
+        }
+        var xp = J.Arr(d["RequiredExperiencePerLevel"]).Select(x => Val.Fmt(J.Num(x?["ExperiencePoints"]) ?? 0));
+        log.Add($"  {objName}: levels {old} -> {n} (XP {string.Join(", ", xp)})");
+    }
+
     static string Fmt(List<double> v) => string.Join(", ", v.Select(x => Val.Fmt(Math.Round(x, 4))));
 }
