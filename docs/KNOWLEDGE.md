@@ -19,7 +19,9 @@ Stand: 01.12.2026 · Spielversion: Unity 6000.3, IL2CPP · Tool-Version 0.5.0 (i
 | Was | Wo |
 |---|---|
 | Spielkopie (Arbeitskopie) | `H:\Claude-Space\DawnOfWar4` |
-| Python-Tools, Dump, Mod-Liste | `H:\Claude-Space\Tools\` (`dow4_dump.py`, `dow4_mod.py`, `dow4_link.py`, `my_mod.txt`, `dow4_mod.ini`, `dow4_dump.jsonl.gz`) |
+| Echte Steam-Installation | `H:\SteamLibrary\steamapps\common\DawnOfWar4` (darauf zeigt `dow4_mod.ini` der Python-Tools) |
+| Modding-Ordner | `H:\Claude-Space\DoW4_Modding\` mit `Tools\`, `Mods\` (Test-Bundles, z. B. `Test02_ChoppaBoyz15`), `Projekt-Wissen\` (Kopie dieser Datei) und `config.dat` (Kopie, verschlüsselt) |
+| Python-Tools, Dump, Mod-Liste | `H:\Claude-Space\DoW4_Modding\Tools\` (`dow4_dump.py`, `dow4_mod.py`, `dow4_mod.ini`, `my_mod.txt`, `lookup.csv`, `dow4_dump.jsonl.gz`, `backup\` der Python-Tools) |
 | Python | 3.12 (`py -3.12`), UnityPy installiert |
 | Repo | github.com/Athalor-JO/DoW4_Unit_Editor |
 | Builds | GitHub Actions → Pre-Release `preview-<branch>` |
@@ -155,8 +157,9 @@ Effekte: DMG HP ARMOR AP INVULN FIRERATE ACCURACY RANGE VISION SPEED COOLDOWN DM
 
 **Lokal**
 - In der Cloud-Sandbox ist NuGet gesperrt. Deshalb wird nur der Core gegen den Dump kompiliert und getestet (Test-Harness mit net8.0). Die UI baut ausschließlich das CI.
-- **Mit der Desktop-App am PC** geht ggf. mehr direkt auf dem Rechner: Bundles lesen, `dotnet build`, Tests gegen die echte Spielkopie in `H:\Claude-Space\DawnOfWar4`.
-- Das Hochladen von Bundles in die Cloud schlug zuletzt fehl. Große Dateien (über ~2,5 MB) liefen schon vorher nicht.
+- **Desktop-App am PC (Projekt-Chat):** Der Ordner `H:\Claude-Space` ist verbunden. Dateien auflisten, in die Cloud holen (kleine Dateien gehen) und zurückschreiben funktioniert. Es gibt aber **kein Terminal auf dem PC**: nichts direkt dort ausführen.
+- Für Bauen und Testen auf dem PC selbst: den **Code-Tab der Desktop-App (Claude Code)** mit Ordner `H:\Claude-Space` nutzen.
+- Große Bundles in die Cloud zu holen, war unzuverlässig (über ~2,5 MB).
 
 **Python-Tools** (Vorläufer, weiterhin nutzbar)
 - `dow4_dump.py` erzeugt den Dump (gz-jsonl).
