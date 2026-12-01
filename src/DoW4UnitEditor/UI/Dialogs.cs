@@ -12,7 +12,7 @@ public sealed class ChangeListDialog : Form
     };
     public List<Change> Result { get; private set; }
 
-    const string Help =
+    static readonly string Help =
         "One change per line:  <target>  <field>  =  <value>      (# starts a comment)\r\n" +
         "Values: 15 (set)   x1.5 (multiply)   +20 / -20 (add)   10% (= 0.10)      Wildcards: unit_ork_*_default\r\n" +
         "unit_: squad armor invuln range vision upkeep retreat_time | md_/vehicle_: health speed aoc | wpn_: damage blast ap\r\n" +
