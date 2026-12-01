@@ -2,17 +2,22 @@ name: build
 
 on:
   push:
-    branches: ['**']
-    paths-ignore: ['ci-logs/**']
+    branches: ['**', '!ci-logs', '!ci-logs-*']
   pull_request:
   workflow_dispatch:
 
 permissions:
   contents: write
 
+# one build per branch at a time; a newer push cancels the older run
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   build:
-    if: github.ref != 'refs/heads/ci-logs'
+    # skip the log branch itself and branch deletions (e.g. "Delete branch" after merging a PR)
+    if: github.ref != 'refs/heads/ci-logs' && github.event.deleted != true
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
@@ -68,4 +73,6 @@ jobs:
           echo "$RESULT ${GITHUB_REF_NAME} ${GITHUB_SHA}" > latest-status.txt
           git add latest.log latest-status.txt
           git commit -qm "build log: $RESULT $GITHUB_REF_NAME ${GITHUB_SHA::7}"
-          git push -fq origin HEAD:ci-logs
+          # keep one log per branch as well, so parallel builds don't hide each other's log
+          BR="${GITHUB_REF_NAME//\//-}"
+          git push -fq origin HEAD:ci-logs HEAD:refs/heads/ci-logs-$BR || git push -fq origin HEAD:ci-logs
