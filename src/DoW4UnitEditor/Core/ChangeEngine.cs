@@ -242,6 +242,8 @@ public static class ChangeEngine
         public readonly List<RawObject> Objs;
         public readonly Dictionary<long, string> NameByPid = new();
         public readonly List<(RawObject Obj, int Idx, string Unit)> BuildRefs = new();
+        VetEffects.TypeIndex _types;
+        public VetEffects.TypeIndex Types => _types ??= new VetEffects.TypeIndex(Objs);
 
         public ObjIndex(List<RawObject> objs)
         {

@@ -94,6 +94,24 @@ public static class VetEffects
             J.Arr(b["BuffComponents"]).Any(c => byRid.TryGetValue(J.Long(c?["rid"]) ?? 0, out var k) && k == cls));
     }
 
+    /// <summary>First-level value of the effect in a vet object (0 if it does not have it).</summary>
+    public static double FirstLevel(JsonObject d, Effect e)
+    {
+        var b = FindBuff(d, e.Class);
+        var m = J.Arr(b?["ModifiersPerLevel"]).OfType<JsonObject>().FirstOrDefault();
+        if (m == null) return 0;
+        foreach (var k in new[] { e.Modifier, "RelativeModifier", "AbsoluteModifier" })
+        {
+            var v = J.Num(m[k]) ?? 0;
+            if (v != 0) return Math.Round(v, 4);
+        }
+        return 0;
+    }
+
+    /// <summary>Does the bundle of this object know the effect's type already?</summary>
+    public static bool BundleKnows(TypeIndex types, string bundle, Effect e) =>
+        types.ClassesInBundle.TryGetValue(bundle, out var have) && have.Contains(e.Class);
+
     /// <summary>Per-level values from a spec: "5%" / "0.05" = step per level (level n gets n*step),
     /// "1,1,2,2,3,3,4,4,5,5" = explicit list.</summary>
     public static List<double> PerLevel(string spec, int levels)
@@ -133,6 +151,11 @@ public static class VetEffects
             return;
         }
 
+        if (vals.All(v => v == 0))
+        {
+            log.Add($"  {objName}: skipped, has no {e.Key} effect and the new value is 0");
+            return;
+        }
         if (!types.ByClass.TryGetValue(e.Class, out var t))
             throw new ChangeException($"effect {e.Key}: class {e.Class} does not exist anywhere in the game data");
 

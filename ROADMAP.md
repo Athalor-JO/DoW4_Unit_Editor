@@ -8,7 +8,11 @@
       (e.g. damage for Orks / Necrons / AdMech)
 - [x] Faction-wide veterancy effects (faction overview: "Veterancy: DMG per level" etc.)
 - [x] WAAAGH! in costs = unlock threshold (shown as "needed"); skirmish overrides keep unlisted resources
-- [ ] **In-game test**: same-bundle effect (SPM DMG on a unit without it), then foreign type (Ork DMG)
+- [x] In-game (SPM): research speed, veterancy XP, changing an existing effect (DMG) work
+- [x] Fix: imported ref types crashed the game on start (FIRERATE for SPM) - a ref type's
+      ScriptTypeIndex is its own position in RefTypes, not a ScriptTypes index
+- [x] Faction overview shows the vanilla veterancy effects per group; editing sets all files
+- [ ] **In-game test** of the fixed type import (SPM FIRERATE, then Ork DMG)
 - [ ] Verify which effects really work (ARMOR, AP, INVULN, MODELS are guesses from other buffs)
 - [ ] Steam folder auto-detection
 - [ ] "What does my profile change?" diff view before Apply

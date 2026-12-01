@@ -264,47 +264,28 @@ public static class BundleWriter
         if (src == null) throw new InvalidOperationException($"type {tref.ClassName} not found in donor {Path.GetFileName(donorPath)}");
         if (!src.TypeBlobIsDefinition) throw new InvalidOperationException($"type {tref.ClassName}: donor has no inline type tree");
 
+        meta.RefTypes ??= new List<TypeTreeType>();
+        // For ref types the "script type index" is simply the entry's own position in the RefTypes
+        // list (0, 1, 2 …, verified in DoW4 bundles) - it does not point into ScriptTypes.
+        int newIndex = meta.RefTypes.Count;
         var copy = new TypeTreeType
         {
-            TypeId = src.TypeId, IsStrippedType = src.IsStrippedType, ScriptTypeIndex = 0xffff,
+            TypeId = src.TypeId, IsStrippedType = src.IsStrippedType, ScriptTypeIndex = (ushort)newIndex,
             ScriptIdHash = src.ScriptIdHash, TypeHash = src.TypeHash, ExtTypeHash = src.ExtTypeHash,
             TypeBlobIsDefinition = src.TypeBlobIsDefinition, TypeBlob = src.TypeBlob, IsRefType = true,
             TypeDependencies = src.TypeDependencies, TypeReference = tref,
         };
-        string scriptNote = "no script";
-        if (src.ScriptTypeIndex != 0xffff && src.ScriptTypeIndex < dmeta.ScriptTypes.Count)
-        {
-            // the type points to a MonoScript: map it into this file's script/external lists
-            var sp = dmeta.ScriptTypes[src.ScriptTypeIndex];
-            if (sp.FileId > 0 && sp.FileId <= dmeta.Externals.Count)
-            {
-                var ext = dmeta.Externals[sp.FileId - 1];
-                int fid = meta.Externals.FindIndex(e => string.Equals(e.PathName, ext.PathName, StringComparison.OrdinalIgnoreCase)) + 1;
-                if (fid == 0)
-                {
-                    meta.Externals.Add(new AssetsFileExternal { VirtualAssetPathName = ext.VirtualAssetPathName, Guid = ext.Guid, Type = ext.Type, PathName = ext.PathName, OriginalPathName = ext.OriginalPathName });
-                    fid = meta.Externals.Count;
-                }
-                int si = meta.ScriptTypes.FindIndex(p => p.FileId == fid && p.PathId == sp.PathId);
-                if (si < 0) { meta.ScriptTypes.Add(new AssetPPtr(fid, sp.PathId)); si = meta.ScriptTypes.Count - 1; }
-                copy.ScriptTypeIndex = (ushort)si;
-                scriptNote = $"script {ext.PathName}#{sp.PathId}";
-            }
-            else scriptNote = $"script index {src.ScriptTypeIndex} (FileId {sp.FileId}) not mapped";
-        }
-        meta.RefTypes ??= new List<TypeTreeType>();
+        if (meta.RefTypes.Any(r => r.ScriptTypeIndex != meta.RefTypes.IndexOf(r)))
+            throw new InvalidOperationException("unexpected ref type layout in this bundle - type import not supported here");
         meta.RefTypes.Add(copy);
-        // the MonoBehaviour type lists the ref types it depends on
-        if (ctx.Info != null && ctx.Info.TypeIdOrIndex >= 0 && ctx.Info.TypeIdOrIndex < meta.TypeTreeTypes.Count)
-        {
-            var mt = meta.TypeTreeTypes[ctx.Info.TypeIdOrIndex];
-            if (mt.TypeDependencies != null && mt.TypeDependencies.Length > 0)
-                mt.TypeDependencies = mt.TypeDependencies.Append(meta.RefTypes.Count - 1).ToArray();
-        }
+        // the MonoBehaviour type lists the ref types it uses (indices into RefTypes)
+        foreach (var mt in meta.TypeTreeTypes)
+            if (mt.TypeDependencies != null && mt.TypeDependencies.Length > 0 && !mt.TypeDependencies.Contains(newIndex))
+                mt.TypeDependencies = mt.TypeDependencies.Append(newIndex).ToArray();
         var tmpl = new AssetTypeTemplateField();
         tmpl.FromTypeTree(copy);
         ctx.Imported[tref] = tmpl;
-        ctx.Log?.Add($"  imported type {tref.ClassName} from {Path.GetFileName(donorPath)} ({scriptNote}, donor script index {src.ScriptTypeIndex})");
+        ctx.Log?.Add($"  imported type {tref.ClassName} from {Path.GetFileName(donorPath)} as ref type #{newIndex}");
         return tmpl;
     }
 }

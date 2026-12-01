@@ -998,22 +998,36 @@ public sealed class MainForm : Form
             if (cat is "infantry" or "vehicles")
             {
                 var target = $"group:{currentKey}:{cat}";
-                foreach (var eff in VetEffects.All.Where(x => x.Common))
+                List<RawObject> vets;
+                try { vets = ChangeEngine.ExpandGroup(groupIndex, target, "+DMG/level").Select(t => t.Obj).ToList(); }
+                catch (ChangeException) { vets = new(); }
+                if (vets.Count == 0) continue;
+                d.Group($"{GroupTitles[cat]} – veterancy effects ({vets.Count} veterancy files)");
+                foreach (var eff in VetEffects.All)
                 {
+                    // vanilla values of all files of this group
+                    var vals = vets.Select(o => VetEffects.FirstLevel(o.Data, eff)).ToList();
+                    var dist = vals.GroupBy(v => v).OrderByDescending(g => g.Count()).ToList();
+                    if (!eff.Common && dist.All(g => g.Key == 0)) continue;
+                    double vanilla = dist[0].Key;
                     var field = "+" + eff.Key + "/level";
-                    int count;
-                    try { count = ChangeEngine.ExpandGroup(groupIndex, target, field).Count; }
-                    catch (ChangeException) { count = 0; }
-                    if (count == 0) continue;
-                    var spec = VetSpec(target, field, eff.Absolute, 0, 0);
+                    var spec = VetSpec(target, field, eff.Absolute, vanilla, vanilla);
                     var existing = changes.LastOrDefault(c => c.Key == spec.Key);
                     if (existing != null)
                     {
                         try { spec.Current = VetEffects.PerLevel(existing.Value, 1)[0]; }
                         catch (ChangeException) { }
                     }
-                    d.Edit($"Veterancy: {eff.Key} per level", spec,
-                        $"{eff.Label} · sets/adds this effect in {count} veterancy files (level n gets n × value)");
+                    string F(double v) => eff.Absolute ? Val.Fmt(v) : Pct(v);
+                    var now = dist.Count == 1
+                        ? (vanilla == 0 ? "none have it" : $"all {F(vanilla)}")
+                        : string.Join(", ", dist.Select(g => $"{g.Count()}× {(g.Key == 0 ? "none" : F(g.Key))}"));
+                    int foreign = vals.Count(v => v == 0) > 0
+                        ? vets.Where(o => VetEffects.FirstLevel(o.Data, eff) == 0).Select(o => o.Bundle).Distinct()
+                              .Count(b => !VetEffects.BundleKnows(groupIndex.Types, b, eff))
+                        : 0;
+                    d.Edit($"{eff.Key} per level", spec,
+                        $"{eff.Label} · vanilla: {now}" + (foreign > 0 ? " · adding it here is EXPERIMENTAL (new type for this faction)" : ""));
                 }
             }
         }
