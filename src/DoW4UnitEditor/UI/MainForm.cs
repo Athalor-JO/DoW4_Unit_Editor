@@ -850,6 +850,12 @@ public sealed class MainForm : Form
                 if (ex != null) { try { spec.Current = ChangeEngine.Calc(1, ex.Value); } catch (ChangeException) { } }
                 d.Edit("XP factor for extra levels", spec, "0 = continue the last XP step; e.g. 1.2 = each extra level needs 20 % more XP than the one before");
             }
+            {
+                var spec = new EditSpec { Target = o.Veterancy.Id, Field = "models_per_level", Original = 0, Current = 0, Integer = true };
+                var ex = changes.LastOrDefault(c => c.Key == spec.Key);
+                if (ex != null) { try { spec.Current = Math.Round(ChangeEngine.Calc(0, ex.Value)); } catch (ChangeException) { } }
+                d.Edit("TEST: extra models per level-up", spec, "uses the 'More Models' upgrade action on every level-up; 0 = off");
+            }
             for (int i = 0; i < o.Veterancy.Xp.Count && i < u.Veterancy.Xp.Count; i++)
                 d.Edit($"XP for level {i + 1}", new EditSpec
                 {
@@ -1032,6 +1038,10 @@ public sealed class MainForm : Form
                     var xe = changes.LastOrDefault(c => c.Key == xs.Key);
                     if (xe != null) { try { xs.Current = ChangeEngine.Calc(1, xe.Value); } catch (ChangeException) { } }
                     d.Edit("XP factor for extra levels", xs, "0 = continue the last XP step; e.g. 1.2 = each extra level needs 20 % more XP than the one before");
+                    var ms = new EditSpec { Target = target, Field = "models_per_level", Original = 0, Current = 0, Integer = true };
+                    var me = changes.LastOrDefault(c => c.Key == ms.Key);
+                    if (me != null) { try { ms.Current = Math.Round(ChangeEngine.Calc(0, me.Value)); } catch (ChangeException) { } }
+                    d.Edit("TEST: extra models per level-up", ms, "uses the 'More Models' upgrade action on every level-up; 0 = off");
                 }
                 foreach (var eff in VetEffects.All)
                 {

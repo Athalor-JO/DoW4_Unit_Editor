@@ -303,5 +303,51 @@ public static class VetEffects
         log.Add($"  {objName}: XP for levels {vanilla + 1}+ ×{Val.Fmt(factor)} per level -> {string.Join(", ", top.Skip(vanilla - 1).Select(x => Val.Fmt(J.Num(x["ExperiencePoints"]) ?? 0)))}");
     }
 
+    const string AddModelClass = "AddDefaultModelToUnitActionConfigData";
+
+    /// <summary>TEST: adds models to the squad on every level-up, using the action the "More Models"
+    /// upgrades use (AddDefaultModelToUnitActionConfigData), hooked into the vet file's LevelUpEffects.
+    /// amount 0 removes it again.</summary>
+    public static void SetModelsPerLevel(JsonObject d, string objName, string bundle, int amount, TypeIndex types,
+                                         Dictionary<string, string> donors, List<string> log)
+    {
+        var refs = RefIds(d) ?? throw new ChangeException($"{objName} has no reference registry");
+        long listRid = J.Long(d["LevelUpEffects"]?["rid"]) ?? 0;
+        var list = refs.OfType<JsonObject>().FirstOrDefault(r => (J.Long(r["rid"]) ?? -1) == listRid);
+        var items = (list?["data"] as JsonObject)?["_list"] as JsonArray
+            ?? throw new ChangeException($"{objName} has no LevelUpEffects list");
+        var byRid = refs.OfType<JsonObject>().ToDictionary(r => J.Long(r["rid"]) ?? 0, r => r);
+        var existing = items.OfType<JsonObject>().Select(x => byRid.GetValueOrDefault(J.Long(x["rid"]) ?? 0))
+                            .FirstOrDefault(r => r != null && Linker.ClassOf(r) == AddModelClass);
+        if (amount <= 0)
+        {
+            if (existing == null) return;
+            long er = J.Long(existing["rid"]) ?? 0;
+            items.Remove(items.OfType<JsonObject>().First(x => J.Long(x["rid"]) == er));
+            refs.Remove(existing);
+            log.Add($"  {objName}: extra models per level-up removed");
+            return;
+        }
+        if (existing != null)
+        {
+            existing["data"]["SimulationData"]["Amount"] = amount;
+            log.Add($"  {objName}: +{amount} model(s) per level-up");
+            return;
+        }
+        if (!types.ByClass.TryGetValue(AddModelClass, out var t))
+            throw new ChangeException($"{AddModelClass} not found in the game data");
+        var data = (JsonObject)t.Data.DeepClone();
+        if (data["SimulationData"] is JsonObject sd) sd["Amount"] = amount;
+        long rid = NewRid(objName, AddModelClass, refs.OfType<JsonObject>().Select(r => J.Long(r["rid"]) ?? 0).ToHashSet());
+        var gb = new byte[16];
+        BitConverter.GetBytes(rid).CopyTo(gb, 0); BitConverter.GetBytes(~rid).CopyTo(gb, 8);
+        data["Id"] = new Guid(gb).ToString();   // stable across applies
+        refs.Add(new JsonObject { ["rid"] = rid, ["type"] = t.Type.DeepClone(), ["data"] = data });
+        items.Add(new JsonObject { ["rid"] = rid });
+        if (!(types.ClassesInBundle.TryGetValue(bundle, out var have) && have.Contains(AddModelClass)))
+            donors[AddModelClass] = t.Bundle;
+        log.Add($"  {objName}: +{amount} model(s) per level-up (TEST, action copied from {Path.GetFileName(t.Bundle)})");
+    }
+
     static string Fmt(List<double> v) => string.Join(", ", v.Select(x => Val.Fmt(Math.Round(x, 4))));
 }

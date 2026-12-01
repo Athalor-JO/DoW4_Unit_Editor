@@ -312,8 +312,8 @@ public static class ChangeEngine
         if (!GroupFields.TryGetValue(cat, out var fields))
             throw new ChangeException($"{src}: unknown group '{cat}' – use {string.Join(", ", GroupCategories)}");
         var f = field.ToLowerInvariant();
-        bool vetEff = (cat == "infantry" || cat == "vehicles") && ((f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level") || f == "levels" || f == "levels_xp");
-        if (vetEff && f != "levels" && f != "levels_xp" && VetEffects.Find(field[1..^6]) == null)
+        bool vetEff = (cat == "infantry" || cat == "vehicles") && ((f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level") || f == "levels" || f == "levels_xp" || f == "models_per_level");
+        if (vetEff && f != "levels" && f != "levels_xp" && f != "models_per_level" && VetEffects.Find(field[1..^6]) == null)
             throw new ChangeException($"{src}: unknown effect '{field[1..^6]}'. Known: {string.Join(", ", VetEffects.All.Select(x => x.Key))}");
         if (!vetEff && !fields.Any(x => x.Field == f))
             throw new ChangeException($"{src}: group {cat} supports {string.Join(", ", fields.Select(x => x.Field))}");
@@ -634,6 +634,12 @@ public static class ChangeEngine
                 var before = lv.Select(x => J.Num(x["ExperiencePoints"]) ?? 0).ToList();
                 foreach (var x in lv) x["ExperiencePoints"] = NumLike(x["ExperiencePoints"], Calc(J.Num(x["ExperiencePoints"]) ?? 0, c.Value));
                 log.Add($"  {name}: xp [{string.Join(", ", before.Select(F))}] -> [{string.Join(", ", lv.Select(x => F(J.Num(x["ExperiencePoints"]) ?? 0)))}]");
+                return;
+            }
+            if (fl == "models_per_level")
+            {
+                _types ??= new VetEffects.TypeIndex(_objs);
+                VetEffects.SetModelsPerLevel(d, name, w.Bundle, (int)Math.Round(Calc(0, c.Value)), _types, _result.TypeDonors, log);
                 return;
             }
             if (fl == "levels_xp")

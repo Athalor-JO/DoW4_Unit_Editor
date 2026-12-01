@@ -172,7 +172,8 @@ public static class BundleWriter
             if (arr.Count != f.Children.Count)
             {
                 // only veterancy effects may change the structure
-                if (!path.Contains(".LevelBuffs") && !path.Contains(".RequiredExperiencePerLevel")) throw new InvalidOperationException($"{path}: array length changed ({f.Children.Count} -> {arr.Count})");
+                if (!path.Contains(".LevelBuffs") && !path.Contains(".RequiredExperiencePerLevel")
+                    && !(path.Contains(".references[") && path.EndsWith("._list"))) throw new InvalidOperationException($"{path}: array length changed ({f.Children.Count} -> {arr.Count})");
                 while (f.Children.Count < arr.Count) f.Children.Add(ValueBuilder.DefaultValueFieldFromArrayTemplate(f));
                 if (f.Children.Count > arr.Count) f.Children.RemoveRange(arr.Count, f.Children.Count - arr.Count);
                 if (f.Value != null) f.Value.AsArray = new AssetTypeArrayInfo(arr.Count);
