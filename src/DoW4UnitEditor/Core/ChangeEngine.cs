@@ -364,11 +364,13 @@ public static class ChangeEngine
                 // veterancy files of these units (skirmish twin where it exists)
                 var byName = objs.Where(o => o.Name.StartsWith("vet_")).GroupBy(o => o.Name).ToDictionary(g => g.Key, g => g.First());
                 var vets = new HashSet<string>();
+                var vetCats = VetCategories(objs, idx, fac);
                 foreach (var u in units)
                 {
                     var pid = J.Long(u.Data["VeterancyData"]?["m_PathID"]);
                     if (pid == null || !idx.NameByPid.TryGetValue(pid.Value, out var vn)) continue;
                     if (!vn.StartsWith($"vet_{fac}_", StringComparison.OrdinalIgnoreCase)) continue;   // shared/debug files
+                    if (vetCats.TryGetValue(vn, out var vc) && !vc.Contains(cat)) continue;            // e.g. a hero's Last Stand variant
                     vets.Add(vn);
                     if (byName.ContainsKey(vn + "_skirmish")) vets.Add(vn + "_skirmish");
                 }
@@ -452,6 +454,36 @@ public static class ChangeEngine
     }
 
     static bool IsVehicleUnit(RawObject u) => J.Arr(u.Data["Vehicles"]).Any();
+
+    /// <summary>
+    /// Which categories a veterancy file belongs to. A file can be used by several unit variants
+    /// (e.g. a hero's skirmish unit and its Last Stand copy, which counts as infantry). The skirmish
+    /// variants (_default) decide; without them the variants except Last Stand (_tls); else all.
+    /// A file used by skirmish units of two categories stays in both (e.g. vet_imp_sentinel is also
+    /// the veterancy of the Imperial Commander and Veteran heroes in skirmish).
+    /// </summary>
+    static Dictionary<string, HashSet<string>> VetCategories(List<RawObject> objs, ObjIndex idx, string fac)
+    {
+        var users = new Dictionary<string, List<(string Unit, string Cat)>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var o in objs)
+        {
+            if (!o.Name.StartsWith($"unit_{fac}_", StringComparison.OrdinalIgnoreCase) || o.Data["SimulationData"] is not JsonObject) continue;
+            var pid = J.Long(o.Data["VeterancyData"]?["m_PathID"]);
+            if (pid == null || !idx.NameByPid.TryGetValue(pid.Value, out var vn)) continue;
+            if (!users.TryGetValue(vn, out var l)) users[vn] = l = new();
+            l.Add((o.Name, UnitCategory(o, idx)));
+        }
+        static bool IsTls(string n) => n.EndsWith("_tls", StringComparison.OrdinalIgnoreCase) || n.Contains("_tls_", StringComparison.OrdinalIgnoreCase);
+        var res = new Dictionary<string, HashSet<string>>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (vn, l) in users)
+        {
+            var pick = l.Where(x => x.Unit.EndsWith("_default", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (pick.Count == 0) pick = l.Where(x => !IsTls(x.Unit)).ToList();
+            if (pick.Count == 0) pick = l;
+            res[vn] = pick.Select(x => x.Cat).ToHashSet();
+        }
+        return res;
+    }
 
     public static bool IsHeroName(string unit) => unit.Contains("uniq", StringComparison.OrdinalIgnoreCase);
 
