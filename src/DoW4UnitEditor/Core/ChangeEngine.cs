@@ -281,7 +281,7 @@ public static class ChangeEngine
         public string Unit;
     }
 
-    public static readonly string[] GroupCategories = { "infantry", "vehicles", "buildings", "general" };
+    public static readonly string[] GroupCategories = { "infantry", "vehicles", "heroes", "buildings", "general" };
 
     /// <summary>Fields per group category: (field, label). Values are always applied to ALL variants
     /// (skirmish, campaign, Last Stand, templates) relative to each one's own current value.</summary>
@@ -293,6 +293,8 @@ public static class ChangeEngine
         ["vehicles"] = new[] { ("health", "Health"), ("damage", "Weapon damage"), ("armor", "Armor"), ("speed", "Speed"),
                                ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range"),
                                ("repair", "Field repair amount") },
+        ["heroes"] = new[] { ("health", "Health"), ("damage", "Weapon damage"), ("armor", "Armor"), ("speed", "Speed"),
+                             ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range") },
         ["buildings"] = new[] { ("health", "Health"), ("armor", "Armor"), ("cost", "Construction cost (all resources)") },
         ["general"] = new[] { ("research_cost", "Research cost (all resources)"), ("research_time", "Research time"), ("xp", "Veterancy XP needed") },
     };
@@ -312,7 +314,7 @@ public static class ChangeEngine
         if (!GroupFields.TryGetValue(cat, out var fields))
             throw new ChangeException($"{src}: unknown group '{cat}' – use {string.Join(", ", GroupCategories)}");
         var f = field.ToLowerInvariant();
-        bool vetEff = (cat == "infantry" || cat == "vehicles") && ((f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level") || f == "levels" || f == "levels_xp" || f == "models_per_level");
+        bool vetEff = (cat == "infantry" || cat == "vehicles" || cat == "heroes") && ((f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level") || f == "levels" || f == "levels_xp" || f == "models_per_level");
         if (vetEff && f != "levels" && f != "levels_xp" && f != "models_per_level" && VetEffects.Find(field[1..^6]) == null)
             throw new ChangeException($"{src}: unknown effect '{field[1..^6]}'. Known: {string.Join(", ", VetEffects.All.Select(x => x.Key))}");
         if (!vetEff && !fields.Any(x => x.Field == f))
@@ -322,11 +324,19 @@ public static class ChangeEngine
         bool Of(RawObject o, string pre) => o.Name.StartsWith(pre + "_" + fac + "_", StringComparison.OrdinalIgnoreCase);
         var res = new List<GroupTarget>();
 
-        if (cat == "infantry" || cat == "vehicles")
+        if (cat == "infantry" || cat == "vehicles" || cat == "heroes")
         {
-            bool inf = cat == "infantry";
-            var members = objs.Where(o => Of(o, inf ? "md" : "vehicle")).ToList();
-            var units = objs.Where(o => Of(o, "unit") && o.Data["SimulationData"] is JsonObject && IsVehicleUnit(o) != inf).ToList();
+            var units = objs.Where(o => Of(o, "unit") && o.Data["SimulationData"] is JsonObject && UnitCategory(o, idx) == cat).ToList();
+            // models / vehicles of exactly these units (heroes have their own)
+            var memberNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var u in units)
+            {
+                foreach (var m in J.Arr(u.Data["Models"]))
+                    if (J.Long(m?["Model"]?["m_PathID"]) is long mp && idx.NameByPid.TryGetValue(mp, out var mn)) memberNames.Add(mn);
+                foreach (var v in J.Arr(u.Data["Vehicles"]))
+                    if (J.Long(v?["Vehicle"]?["m_PathID"]) is long vp && idx.NameByPid.TryGetValue(vp, out var vn)) memberNames.Add(vn);
+            }
+            var members = objs.Where(o => memberNames.Contains(o.Name) && (o.Name.StartsWith("md_") || o.Name.StartsWith("vehicle_"))).ToList();
             var unitNames = units.Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
             if (vetEff)
             {
@@ -421,6 +431,18 @@ public static class ChangeEngine
     }
 
     static bool IsVehicleUnit(RawObject u) => J.Arr(u.Data["Vehicles"]).Any();
+
+    public static bool IsHeroName(string unit) => unit.Contains("uniq", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>infantry / vehicles / heroes - heroes: "uniq" units or units using a hero reinforcement ability.</summary>
+    public static string UnitCategory(RawObject u, ObjIndex idx)
+    {
+        if (IsHeroName(u.Name)) return "heroes";
+        foreach (var r in Linker.Refs(u.Data).Where(r => Linker.ClassOf(r) == "ExecuteAbilityOrder"))
+            if (J.Long((r["data"] as JsonObject)?["Ability"]?["m_PathID"]) is long p && idx.NameByPid.TryGetValue(p, out var an) && an.Contains("hero_reinforcement"))
+                return "heroes";
+        return IsVehicleUnit(u) ? "vehicles" : "infantry";
+    }
 
     static string Suggest(List<string> names, string pat, bool units)
     {

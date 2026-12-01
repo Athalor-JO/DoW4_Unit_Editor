@@ -17,7 +17,8 @@
 - [x] In-game: MODELS (ModelCount) effect has no effect
 - [x] Removed: MODELS vet effect (no effect), xp_gain (data unused)
 - [ ] XP factor for extra levels (`levels_xp = 1.2`) - test
-- [ ] TEST: extra models per level-up (`models_per_level = 1`, AddDefaultModelToUnitActionConfigData in LevelUpEffects)
+- [x] Extra models per level-up works in game (spawn immediately, reinforce like vanilla)
+- [ ] (was TEST) extra models per level-up (`models_per_level = 1`, AddDefaultModelToUnitActionConfigData in LevelUpEffects)
 - [ ] Level icons above 10 (UI sprite atlas, not in the scanned data)
 - [x] More veterancy levels (`vet_x levels = 12`, `group:<fac>:infantry levels = 12`) - in-game test
 - [ ] Reinforcement: seconds per model / cost share / heal-repair amount of the reinforcement
@@ -34,3 +35,4 @@
 - WAAAGH! / Noosphere as unlock thresholds: show and edit the threshold values
 - BepInEx inspection plugin for config.dat contents (in memory, no decryption)
 - Python tool (`tools/dow4_mod.py`) does not know `group:` and vet effects yet
+- [x] Heroes (mounted or not) are their own category: unit list groups and faction overview

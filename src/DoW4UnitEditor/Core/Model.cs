@@ -112,6 +112,8 @@ public sealed class Unit
     public Veterancy Veterancy, VeterancyCampaign;
     /// <summary>Reinforcement / repair ability (shared by many units).</summary>
     public string ReinforceAbility;
+    /// <summary>infantry, vehicles or heroes (heroes: "uniq" units and units with a hero reinforcement).</summary>
+    public string Category = "infantry";
     public Val ReinforceInterval, ReinforceCost, ReinforceAid;
     public List<BuildOption> Build = new();
     public List<Upgrade> Wargear = new();

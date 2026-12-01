@@ -619,8 +619,9 @@ public sealed class MainForm : Form
         Fill(lvUnits, f.Units.Values
             .Where(u => chkVariants.Checked || u.Playable)
             .Where(u => Match(u.DisplayName + " " + u.Id))
-            .OrderBy(u => u.DisplayName),
-            u => new[] { Mark(UnitChanged(u), u.DisplayName), u.Variant, u.Build.FirstOrDefault()?.Cost?.ToString() ?? "", SquadSummary(u) }, u => u);
+            .OrderBy(u => Array.IndexOf(UnitCategories, u.Category)).ThenBy(u => u.DisplayName),
+            u => new[] { Mark(UnitChanged(u), u.DisplayName), u.Variant, u.Build.FirstOrDefault()?.Cost?.ToString() ?? "", SquadSummary(u) }, u => u,
+            u => u.Category);
 
         Fill(lvBuildings, f.Buildings.Values
             .Where(b => chkVariants.Checked || b.Units.Count + b.Research.Count + b.Upgrades.Count > 0 || b.Cost != null)
@@ -644,16 +645,26 @@ public sealed class MainForm : Form
         }
     }
 
-    static void Fill<T>(ListView lv, IEnumerable<T> items, Func<T, string[]> cols, Func<T, object> tag)
+    static readonly string[] UnitCategories = { "infantry", "vehicles", "heroes" };
+    static readonly Dictionary<string, string> CategoryTitles = new() { ["infantry"] = "Infantry", ["vehicles"] = "Vehicles and walkers", ["heroes"] = "Heroes" };
+
+    static void Fill<T>(ListView lv, IEnumerable<T> items, Func<T, string[]> cols, Func<T, object> tag, Func<T, string> group = null)
     {
         // keep the selection across refreshes
         string selId = lv.SelectedItems.Count > 0 ? IdOf(lv.SelectedItems[0].Tag) : null;
         lv.BeginUpdate();
         lv.Items.Clear();
+        lv.Groups.Clear();
+        lv.ShowGroups = group != null;
         foreach (var it in items)
         {
             var c = cols(it);
             var li = new ListViewItem(c[0]) { Tag = tag(it) };
+            if (group != null)
+            {
+                var g = group(it) ?? "";
+                li.Group = lv.Groups[g] ?? lv.Groups.Add(g, CategoryTitles.GetValueOrDefault(g, g));
+            }
             for (int i = 1; i < c.Length; i++) li.SubItems.Add(c[i]);
             if (c[0].StartsWith("● ")) li.ForeColor = Color.DarkOrange;
             lv.Items.Add(li);
@@ -987,7 +998,8 @@ public sealed class MainForm : Form
     static readonly Dictionary<string, string> GroupTitles = new()
     {
         ["infantry"] = "Infantry (all models, their weapons and squads)",
-        ["vehicles"] = "Vehicles, walkers and mounted heroes",
+        ["vehicles"] = "Vehicles and walkers",
+        ["heroes"] = "Heroes (mounted or not)",
         ["buildings"] = "Buildings",
         ["general"] = "Research and veterancy",
     };
@@ -1020,7 +1032,7 @@ public sealed class MainForm : Form
                 }
                 d.Edit(label, spec, $"{count} entries" + (existing != null && !existing.Value.StartsWith("x") ? $" · rule: {existing.Value}" : ""));
             }
-            if (cat is "infantry" or "vehicles")
+            if (cat is "infantry" or "vehicles" or "heroes")
             {
                 var target = $"group:{currentKey}:{cat}";
                 List<RawObject> vets;

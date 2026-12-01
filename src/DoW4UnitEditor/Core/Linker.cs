@@ -259,6 +259,8 @@ public static class Linker
                 }
                 break;
             }
+            u.Category = ChangeEngine.IsHeroName(n) || (u.ReinforceAbility?.Contains("hero_reinforcement") ?? false) ? "heroes"
+                       : J.Arr(d["Vehicles"]).Any() ? "vehicles" : "infantry";
             var vet = M.NameOf(d["VeterancyData"]);
             if (vet != null)
             {
