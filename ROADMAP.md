@@ -17,7 +17,7 @@
 - [x] In-game: MODELS (ModelCount) effect has no effect
 - [ ] EXPERIMENTAL: XP gain per damage (`xp_gain`, `_simulationData.DamageToExperienceMultiplier`) - test
 - [ ] Level icons above 10 (UI sprite atlas, not in the scanned data)
-- [ ] (done) more veterancy levels (`vet_x levels = 12`, `group:<fac>:infantry levels = 12`) - in-game test
+- [x] More veterancy levels (`vet_x levels = 12`, `group:<fac>:infantry levels = 12`) - in-game test
 - [ ] Reinforcement: seconds per model / cost share / heal-repair amount of the reinforcement
       abilities (`abi_*_reinforcement*`: spawn_interval, reinforce_cost, aid; group fields
       reinforce_time, reinforce_cost, repair) - in-game test
