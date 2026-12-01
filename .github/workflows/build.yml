@@ -58,11 +58,17 @@ jobs:
             Get-Content dist/SHA256SUMS.txt
           } *>&1 | Tee-Object -FilePath build.log -Append
 
+      # artifact names must not contain '/', but pull request builds run on refs like "4/merge"
+      - name: Artifact name
+        if: success()
+        shell: bash
+        run: echo "ARTIFACT_NAME=DoW4UnitEditor-${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
       - name: Upload as artifact
         if: success()
         uses: actions/upload-artifact@v5
         with:
-          name: DoW4UnitEditor-${{ github.ref_name }}-${{ github.sha }}
+          name: ${{ env.ARTIFACT_NAME }}
           path: dist/*
           if-no-files-found: error
 
