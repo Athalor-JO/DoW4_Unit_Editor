@@ -36,7 +36,7 @@ re-applied after game updates.
    Entering the original value again undoes the change.
    Click a faction tile again (or *All factions*) for faction-wide changes.
 5. **Profile → Preview changes** (Ctrl+P) shows exactly what will be written.
-6. Close the game, click **Apply to game**, start the game. **Restore originals** undoes everything.
+6. Click **Apply to game**, start the game. **Restore originals** undoes everything.
 
 > **Online play:** modded files are meant for skirmish and campaign against the AI. Restore the
 > originals before playing online: other players have unmodified files, which leads to desyncs or
