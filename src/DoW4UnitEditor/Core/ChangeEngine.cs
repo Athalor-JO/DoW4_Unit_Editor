@@ -133,6 +133,11 @@ public static class ChangeEngine
         {
             ["time"] = ("SimulationData._upgradeTime", "OVERRIDE_KEY_UpgradeTime"),
         },
+        ["vet_"] = new(StringComparer.OrdinalIgnoreCase)
+        {
+            // EXPERIMENTAL: may be unused - the game reads the XP thresholds from the top-level list
+            ["xp_gain"] = ("_simulationData.DamageToExperienceMultiplier", null),
+        },
         // reinforcement abilities (abi_*_reinforcement*): seconds per model, cost share, heal/repair amount
         ["abi_"] = new(StringComparer.OrdinalIgnoreCase)
         {
@@ -293,7 +298,7 @@ public static class ChangeEngine
                                ("cost", "Build cost (all resources)"), ("time", "Build time"), ("upkeep", "Upkeep"), ("range", "Ranged range"),
                                ("repair", "Field repair amount") },
         ["buildings"] = new[] { ("health", "Health"), ("armor", "Armor"), ("cost", "Construction cost (all resources)") },
-        ["general"] = new[] { ("research_cost", "Research cost (all resources)"), ("research_time", "Research time"), ("xp", "Veterancy XP needed") },
+        ["general"] = new[] { ("research_cost", "Research cost (all resources)"), ("research_time", "Research time"), ("xp", "Veterancy XP needed"), ("xp_gain", "Veterancy XP gain (EXPERIMENTAL)") },
     };
 
     /// <summary>Resource types present in a cost list (entries with amount 0 are left out).</summary>
@@ -415,6 +420,7 @@ public static class ChangeEngine
             if (f == "research_cost") res.AddRange(objs.Where(o => Of(o, "res")).Select(o => new GroupTarget { Obj = o, Field = "*cost" }));
             if (f == "research_time") res.AddRange(objs.Where(o => Of(o, "res")).Select(o => new GroupTarget { Obj = o, Field = "time" }));
             if (f == "xp") res.AddRange(objs.Where(o => Of(o, "vet")).Select(o => new GroupTarget { Obj = o, Field = "xp" }));
+            if (f == "xp_gain") res.AddRange(objs.Where(o => Of(o, "vet") && o.Data["_simulationData"] is JsonObject).Select(o => new GroupTarget { Obj = o, Field = "xp_gain" }));
         }
         return res;
     }

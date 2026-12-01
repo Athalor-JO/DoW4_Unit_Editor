@@ -35,7 +35,7 @@ public static class VetEffects
         new("COOLDOWN", "MaxCooldownBuffComponentData",              "RelativeModifier", "Ability cooldown (negative = faster)"),
         new("DMGTAKEN", "IncomingDamageMultiplierBuffComponentData", "RelativeModifier", "Damage taken (negative = less)"),
         new("HEALING",  "HealingReceivedMultiplierBuffComponentData","RelativeModifier", "Healing received"),
-        new("MODELS",   "ModelCountBuffComponentData",               "AbsoluteModifier", "Squad size (experimental)"),
+        new("MODELS",   "ModelCountBuffComponentData",               "AbsoluteModifier", "Squad size – had NO effect in game test"),
     };
 
     public static Effect Find(string key) =>
