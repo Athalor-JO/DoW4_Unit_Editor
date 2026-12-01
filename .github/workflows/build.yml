@@ -3,6 +3,7 @@ name: build
 on:
   push:
     branches: ['**', '!ci-logs', '!ci-logs-*']
+    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -44,8 +45,22 @@ jobs:
           path: publish/DoW4UnitEditor.exe
           if-no-files-found: error
 
+      - name: Release for a version tag (v1.0.0 …)
+        if: success() && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="$GITHUB_REF_NAME"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" publish/DoW4UnitEditor.exe --clobber
+          else
+            gh release create "$TAG" publish/DoW4UnitEditor.exe --title "DoW4 Unit Editor $TAG" \
+              --notes "See CHANGELOG.md. Unofficial fan tool – use at your own risk; restore the originals before playing online."
+          fi
+
       - name: Update preview release for this branch
-        if: success() && github.event_name == 'push'
+        if: success() && github.event_name == 'push' && startsWith(github.ref, 'refs/heads/')
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
