@@ -43,8 +43,9 @@ Every push builds a single-file `DoW4UnitEditor.exe` (no installation, no .NET n
 > originals before playing online – other players have unmodified files, which leads to desyncs
 > or failed matchmaking.
 >
-> **Game updates / "Verify integrity of game files":** Steam replaces the modded files. The tool
-> notices this on the next start, rescans, and you simply apply your profile again.
+> **Game updates / "Verify integrity of game files":** Steam replaces the modded files with
+> originals. After a game update the tool rescans on its next start; in both cases simply apply
+> your profile again (the tool takes the new files as its new originals).
 >
 > **Windows SmartScreen** may warn because the exe is not signed: "More info" → "Run anyway".
 
