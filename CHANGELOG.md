@@ -16,6 +16,8 @@ Safety and housekeeping release, no new features.
 * Apply stops before writing anything if a game file is in use (game still running).
 * Bundle paths from the state file are checked to stay inside the game and backup folders.
 * The scan skips the editor's own backups if the editor was put inside the game folder.
+* Change preview: the XP factor line (`levels_xp`) now shows the final XP of every level, split into
+  vanilla and extra levels; a file in two groups (e.g. a hero that also counts as infantry) is listed once.
 * **Build:** .NET 10 (the bundled .NET 8 runtime is out of support since November 2026); nothing is
   unpacked to `%TEMP%` any more; file details (description, copyright) in the exe; exact library
   version; SHA-256 checksums on every release.

@@ -176,7 +176,7 @@ public static class ChangeEngine
         }
 
         var idx = new ObjIndex(objs);
-        _types = null; _objs = objs; _result = res;
+        _types = null; _objs = objs; _result = res; _levelsXpDone = new();
         var buildRefs = idx.BuildRefs;
 
         // the XP factor for extra levels needs the levels to exist first
@@ -649,6 +649,8 @@ public static class ChangeEngine
 
     [ThreadStatic] static VetEffects.TypeIndex _types;
     [ThreadStatic] static List<RawObject> _objs;
+    // vet files that already got an XP factor (a file can be in two groups, e.g. a hero that is also infantry)
+    [ThreadStatic] static HashSet<string> _levelsXpDone;
     [ThreadStatic] static Result _result;
 
     static void ApplyObject(Change c, RawObject w, List<string> log)
@@ -696,6 +698,7 @@ public static class ChangeEngine
             }
             if (fl == "levels_xp")
             {
+                if (!_levelsXpDone.Add(name + "|" + c.Value)) return;
                 var orig = _objs.FirstOrDefault(o => o.Name == name);
                 int vanilla = orig != null ? J.Arr(orig.Data["RequiredExperiencePerLevel"]).Count() : 10;
                 VetEffects.ScaleExtraLevelXp(d, name, vanilla, Calc(1, c.Value), log);
