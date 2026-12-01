@@ -1,0 +1,71 @@
+name: build
+
+on:
+  push:
+    branches: ['**']
+    paths-ignore: ['ci-logs/**']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    if: github.ref != 'refs/heads/ci-logs'
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Publish single-file exe
+        id: publish
+        shell: bash
+        run: |
+          set -o pipefail
+          dotnet publish src/DoW4UnitEditor/DoW4UnitEditor.csproj -c Release -r win-x64 --self-contained true \
+            -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true \
+            -p:EnableCompressionInSingleFile=true -p:DebugType=none \
+            -o publish 2>&1 | tee build.log
+
+      - name: Upload exe as artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: DoW4UnitEditor-${{ github.ref_name }}-${{ github.sha }}
+          path: publish/DoW4UnitEditor.exe
+          if-no-files-found: error
+
+      - name: Update preview release for this branch
+        if: success() && github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="preview-${GITHUB_REF_NAME//\//-}"
+          gh release delete "$TAG" --yes --cleanup-tag || true
+          gh release create "$TAG" publish/DoW4UnitEditor.exe --target "$GITHUB_SHA" --prerelease \
+            --title "Preview build ($GITHUB_REF_NAME)" \
+            --notes "Automatic build of branch $GITHUB_REF_NAME at ${GITHUB_SHA::7}. Unofficial fan tool – use at your own risk."
+
+      # The build log is pushed to the 'ci-logs' branch so it can be read without Actions API access.
+      - name: Publish build log
+        if: always()
+        shell: bash
+        run: |
+          RESULT="${{ steps.publish.outcome }}"
+          mkdir -p "$RUNNER_TEMP/logs"
+          cp build.log "$RUNNER_TEMP/logs/build.log" 2>/dev/null || echo "no build log" > "$RUNNER_TEMP/logs/build.log"
+          git config user.name "ci-bot"
+          git config user.email "ci-bot@users.noreply.github.com"
+          git checkout --orphan ci-logs-tmp
+          git rm -rfq . || true
+          rm -rf ./* || true
+          cp "$RUNNER_TEMP/logs/build.log" latest.log
+          echo "$RESULT ${GITHUB_REF_NAME} ${GITHUB_SHA}" > latest-status.txt
+          git add latest.log latest-status.txt
+          git commit -qm "build log: $RESULT $GITHUB_REF_NAME ${GITHUB_SHA::7}"
+          git push -fq origin HEAD:ci-logs
