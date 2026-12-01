@@ -8,7 +8,9 @@ namespace DoW4UnitEditor.Core;
 
 /// <summary>
 /// Writes modified data objects back into an asset bundle.
-/// Only values are changed - the structure (fields, array lengths) must stay identical.
+/// Values are copied from the JSON. Structure changes are only allowed for veterancy effects:
+/// LevelBuffs arrays may grow/shrink and managed references may be added/removed. A reference
+/// class the bundle does not know yet is imported from a donor bundle (type tree copy).
 /// </summary>
 public static class BundleWriter
 {
@@ -17,7 +19,8 @@ public static class BundleWriter
     /// and writes the result to <paramref name="targetBundle"/> (LZ4 compressed).
     /// Returns the number of changed values.
     /// </summary>
-    public static int Write(string sourceBundle, string targetBundle, IReadOnlyDictionary<long, JsonObject> objects)
+    public static int Write(string sourceBundle, string targetBundle, IReadOnlyDictionary<long, JsonObject> objects,
+                            Func<string, string> donorFor = null, List<string> log = null)
     {
         var am = new AssetsManager();
         int changed = 0;
@@ -33,12 +36,14 @@ public static class BundleWriter
             {
                 if (!bun.file.IsAssetsFile(d)) continue;
                 var inst = am.LoadAssetsFileFromBundle(bun, d, false);
+                var ctx = new Ctx { Am = am, Inst = inst, RefMan = am.GetRefTypeManager(inst), DonorFor = donorFor, Log = log };
                 bool dirty = false;
                 foreach (var info in inst.file.GetAssetsOfType(AssetClassID.MonoBehaviour))
                 {
                     if (!objects.TryGetValue(info.PathId, out var data)) continue;
                     var bf = am.GetBaseField(inst, info);
-                    int n = ApplyValues(bf, data, "");
+                    ctx.Info = info;
+                    int n = ApplyValues(ctx, bf, data, "");
                     found.Add(info.PathId);
                     if (n > 0)
                     {
@@ -89,7 +94,18 @@ public static class BundleWriter
     }
 
     /// <summary>Walks the field tree and the JSON tree in parallel and copies changed values.</summary>
-    static int ApplyValues(AssetTypeValueField f, JsonNode n, string path)
+    sealed class Ctx
+    {
+        public AssetsManager Am;
+        public AssetsFileInstance Inst;
+        public AssetFileInfo Info;
+        public RefTypeManager RefMan;
+        public Func<string, string> DonorFor;
+        public List<string> Log;
+        public Dictionary<AssetTypeReference, AssetTypeTemplateField> Imported = new();
+    }
+
+    static int ApplyValues(Ctx ctx, AssetTypeValueField f, JsonNode n, string path)
     {
         if (n == null) return 0;
         var t = f.TemplateField;
@@ -107,11 +123,43 @@ public static class BundleWriter
             var reg = f.Value.AsManagedReferencesRegistry;
             var ids = (n as JsonObject)?["RefIds"] as JsonArray;
             if (reg?.references == null || ids == null) return 0;
-            if (ids.Count != reg.references.Count) throw new InvalidOperationException($"{path}: reference count changed");
+            if (reg.version < 2)
+            {
+                if (ids.Count != reg.references.Count) throw new InvalidOperationException($"{path}: reference count changed");
+                int c1 = 0;
+                for (int i = 0; i < ids.Count; i++)
+                    if (reg.references[i].data != null && !reg.references[i].data.IsDummy)
+                        c1 += ApplyValues(ctx, reg.references[i].data, (ids[i] as JsonObject)?["data"], $"{path}.references[{i}]");
+                return c1;
+            }
+            // version 2: match by rid, so references can be added and removed
+            var byRid = new Dictionary<long, AssetTypeReferencedObject>();
+            foreach (var r in reg.references) byRid[r.rid] = r;
+            var list = new List<AssetTypeReferencedObject>(ids.Count);
             int c = 0;
-            for (int i = 0; i < ids.Count; i++)
-                if (reg.references[i].data != null && !reg.references[i].data.IsDummy)
-                    c += ApplyValues(reg.references[i].data, (ids[i] as JsonObject)?["data"], $"{path}.references[{i}]");
+            foreach (var jn in ids)
+            {
+                var jo = jn as JsonObject;
+                long rid = J.Long(jo?["rid"]) ?? throw new InvalidOperationException($"{path}: reference without rid");
+                if (byRid.TryGetValue(rid, out var r))
+                {
+                    if (r.data != null && !r.data.IsDummy)
+                        c += ApplyValues(ctx, r.data, jo["data"], $"{path}.references[rid {rid}]");
+                    list.Add(r);
+                }
+                else
+                {
+                    var ty = jo["type"] as JsonObject;
+                    var tref = new AssetTypeReference(J.Str(ty?["class"]) ?? "", J.Str(ty?["ns"]) ?? "", J.Str(ty?["asm"]) ?? "");
+                    var tmpl = Template(ctx, tref);
+                    var data = ValueBuilder.DefaultValueFieldFromTemplate(tmpl);
+                    ApplyValues(ctx, data, jo["data"], $"{path}.references[rid {rid}]");
+                    list.Add(new AssetTypeReferencedObject { rid = rid, type = tref, data = data });
+                    c++;
+                }
+            }
+            c += reg.references.Count(r => !list.Contains(r));   // removed ones
+            reg.references = list;
             return c;
         }
 
@@ -120,9 +168,17 @@ public static class BundleWriter
             if (vt == AssetValueType.ByteArray) return 0;
             var arr = n as JsonArray;
             if (arr == null) return 0;
-            if (arr.Count != f.Children.Count) throw new InvalidOperationException($"{path}: array length changed ({f.Children.Count} -> {arr.Count})");
             int c = 0;
-            for (int i = 0; i < arr.Count; i++) c += ApplyValues(f.Children[i], arr[i], $"{path}[{i}]");
+            if (arr.Count != f.Children.Count)
+            {
+                // only veterancy effects may change the structure
+                if (!path.Contains(".LevelBuffs")) throw new InvalidOperationException($"{path}: array length changed ({f.Children.Count} -> {arr.Count})");
+                while (f.Children.Count < arr.Count) f.Children.Add(ValueBuilder.DefaultValueFieldFromArrayTemplate(f));
+                if (f.Children.Count > arr.Count) f.Children.RemoveRange(arr.Count, f.Children.Count - arr.Count);
+                if (f.Value != null) f.Value.AsArray = new AssetTypeArrayInfo(arr.Count);
+                c++;
+            }
+            for (int i = 0; i < arr.Count; i++) c += ApplyValues(ctx, f.Children[i], arr[i], $"{path}[{i}]");
             return c;
         }
 
@@ -174,14 +230,81 @@ public static class BundleWriter
         }
 
         if (f.Children.Count == 1 && f.Children[0].TemplateField.IsArray && f.Children[0].FieldName == "Array")
-            return ApplyValues(f.Children[0], n, path);
+            return ApplyValues(ctx, f.Children[0], n, path);
 
         var obj = n as JsonObject;
         if (obj == null) return 0;
         int sum = 0;
         foreach (var c in f.Children)
             if (obj.TryGetPropertyValue(c.FieldName, out var child))
-                sum += ApplyValues(c, child, path + "." + c.FieldName);
+                sum += ApplyValues(ctx, c, child, path + "." + c.FieldName);
         return sum;
+    }
+
+    /// <summary>Template for a managed-reference class; imports the type from a donor bundle if needed.</summary>
+    static AssetTypeTemplateField Template(Ctx ctx, AssetTypeReference tref)
+    {
+        if (ctx.Imported.TryGetValue(tref, out var have)) return have;
+        var t = ctx.RefMan.GetTemplateField(tref);
+        if (t != null) return t;
+
+        var meta = ctx.Inst.file.Metadata;
+        var donorPath = ctx.DonorFor?.Invoke(tref.ClassName)
+            ?? throw new InvalidOperationException($"type {tref.ClassName} is unknown in this bundle and no donor bundle is known");
+        var dbun = ctx.Am.LoadBundleFile(donorPath, true);
+        TypeTreeType src = null; AssetsFileMetadata dmeta = null;
+        int n = dbun.file.BlockAndDirInfo.DirectoryInfos.Count();
+        for (int d = 0; d < n && src == null; d++)
+        {
+            if (!dbun.file.IsAssetsFile(d)) continue;
+            var dinst = ctx.Am.LoadAssetsFileFromBundle(dbun, d, false);
+            dmeta = dinst.file.Metadata;
+            src = dmeta.RefTypes?.FirstOrDefault(r => r.IsRefType && tref.Equals(r.TypeReference));
+        }
+        if (src == null) throw new InvalidOperationException($"type {tref.ClassName} not found in donor {Path.GetFileName(donorPath)}");
+        if (!src.TypeBlobIsDefinition) throw new InvalidOperationException($"type {tref.ClassName}: donor has no inline type tree");
+
+        var copy = new TypeTreeType
+        {
+            TypeId = src.TypeId, IsStrippedType = src.IsStrippedType, ScriptTypeIndex = 0xffff,
+            ScriptIdHash = src.ScriptIdHash, TypeHash = src.TypeHash, ExtTypeHash = src.ExtTypeHash,
+            TypeBlobIsDefinition = src.TypeBlobIsDefinition, TypeBlob = src.TypeBlob, IsRefType = true,
+            TypeDependencies = src.TypeDependencies, TypeReference = tref,
+        };
+        string scriptNote = "no script";
+        if (src.ScriptTypeIndex != 0xffff && src.ScriptTypeIndex < dmeta.ScriptTypes.Count)
+        {
+            // the type points to a MonoScript: map it into this file's script/external lists
+            var sp = dmeta.ScriptTypes[src.ScriptTypeIndex];
+            if (sp.FileId > 0 && sp.FileId <= dmeta.Externals.Count)
+            {
+                var ext = dmeta.Externals[sp.FileId - 1];
+                int fid = meta.Externals.FindIndex(e => string.Equals(e.PathName, ext.PathName, StringComparison.OrdinalIgnoreCase)) + 1;
+                if (fid == 0)
+                {
+                    meta.Externals.Add(new AssetsFileExternal { VirtualAssetPathName = ext.VirtualAssetPathName, Guid = ext.Guid, Type = ext.Type, PathName = ext.PathName, OriginalPathName = ext.OriginalPathName });
+                    fid = meta.Externals.Count;
+                }
+                int si = meta.ScriptTypes.FindIndex(p => p.FileId == fid && p.PathId == sp.PathId);
+                if (si < 0) { meta.ScriptTypes.Add(new AssetPPtr(fid, sp.PathId)); si = meta.ScriptTypes.Count - 1; }
+                copy.ScriptTypeIndex = (ushort)si;
+                scriptNote = $"script {ext.PathName}#{sp.PathId}";
+            }
+            else scriptNote = $"script index {src.ScriptTypeIndex} (FileId {sp.FileId}) not mapped";
+        }
+        meta.RefTypes ??= new List<TypeTreeType>();
+        meta.RefTypes.Add(copy);
+        // the MonoBehaviour type lists the ref types it depends on
+        if (ctx.Info != null && ctx.Info.TypeIdOrIndex >= 0 && ctx.Info.TypeIdOrIndex < meta.TypeTreeTypes.Count)
+        {
+            var mt = meta.TypeTreeTypes[ctx.Info.TypeIdOrIndex];
+            if (mt.TypeDependencies != null && mt.TypeDependencies.Length > 0)
+                mt.TypeDependencies = mt.TypeDependencies.Append(meta.RefTypes.Count - 1).ToArray();
+        }
+        var tmpl = new AssetTypeTemplateField();
+        tmpl.FromTypeTree(copy);
+        ctx.Imported[tref] = tmpl;
+        ctx.Log?.Add($"  imported type {tref.ClassName} from {Path.GetFileName(donorPath)} ({scriptNote}, donor script index {src.ScriptTypeIndex})");
+        return tmpl;
     }
 }

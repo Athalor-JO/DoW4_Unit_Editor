@@ -82,6 +82,8 @@ public sealed class VetBuff
     public string Name;
     public List<double> PerLevel = new();
     public string Obj, Path;
+    public string Class;     // stat class, e.g. AllDamageBuffComponentData
+    public bool Absolute;    // flat value instead of a fraction
 }
 
 public sealed class BuildOption

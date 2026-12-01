@@ -129,13 +129,19 @@ public static class Linker
             var v = new Veterancy { Id = name };
             foreach (var x in J.Arr(d["RequiredExperiencePerLevel"]))
                 v.Xp.Add((int)(J.Num(x?["ExperiencePoints"]) ?? 0));
+            var cls = Refs(d).ToDictionary(r => J.Long(r["rid"]) ?? 0, ClassOf);
             int i = 0;
             foreach (var b in J.Arr(d["LevelBuffs"]))
             {
-                var vals = J.Arr(b?["ModifiersPerLevel"]).Select(m =>
+                var ms = J.Arr(b?["ModifiersPerLevel"]).ToList();
+                bool rel = ms.Any(m => NZ(J.Num(m?["RelativeModifier"])) != null);
+                bool abs = !rel && ms.Any(m => NZ(J.Num(m?["AbsoluteModifier"])) != null);
+                var vals = ms.Select(m =>
                     NZ(J.Num(m?["RelativeModifier"])) ?? NZ(J.Num(m?["AbsoluteModifier"])) ?? NZ(J.Num(m?["MultiplicativeModifier"])) ?? 0).ToList();
+                var stat = J.Arr(b?["BuffComponents"]).Select(c => cls.GetValueOrDefault(J.Long(c?["rid"]) ?? 0, ""))
+                    .FirstOrDefault(c => c.EndsWith("BuffComponentData") && c != "BuffComponentData") ?? "";
                 if (vals.Any(x => x != 0))
-                    v.Buffs.Add(new VetBuff { Name = J.Str(b?["BuffName"]), PerLevel = vals.Select(x => Math.Round(x, 4)).ToList(), Obj = name, Path = $"LevelBuffs[{i}]" });
+                    v.Buffs.Add(new VetBuff { Name = J.Str(b?["BuffName"]), PerLevel = vals.Select(x => Math.Round(x, 4)).ToList(), Obj = name, Path = $"LevelBuffs[{i}]", Class = stat, Absolute = abs });
                 i++;
             }
             return v;
@@ -343,11 +349,15 @@ public static class Linker
         {
             try
             {
-                // the override may list only some resources and uses NaN for "keep base value";
-                // resources it does not list keep their base value as well (to be confirmed in game)
-                var merged = new Dictionary<string, double>(c.V);
+                // the override replaces the cost list: listed resources use the override value
+                // ("NaN" = keep the base value), resources it does not list are not charged
+                // (e.g. Skirmish units without a Waaagh entry - confirmed in game)
+                var merged = new Dictionary<string, double>();
                 foreach (var (t, a) in CostArray.Parse(ov.Raw))
-                    if (!double.IsNaN(a)) merged[Res.Key(t)] = a;
+                {
+                    var k = Res.Key(t);
+                    merged[k] = double.IsNaN(a) ? c.V.GetValueOrDefault(k, 0) : a;
+                }
                 c.Base = c.V;
                 c.V = merged;
             }

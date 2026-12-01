@@ -138,7 +138,8 @@ public sealed class ModManager
             var msg = EnsureBackup(rel);
             if (msg != null) log.Add(msg);
             SaveState();
-            int n = BundleWriter.Write(BackupPath(rel), GamePath(rel), objs);
+            int n = BundleWriter.Write(BackupPath(rel), GamePath(rel), objs,
+                cls => result.TypeDonors.TryGetValue(cls, out var donor) ? OriginalPath(donor) : null, log);
             var e = Current.Bundles.First(x => x.Bundle.Equals(rel, StringComparison.OrdinalIgnoreCase));
             e.WrittenHash = Hash(GamePath(rel));
             e.Applied = DateTime.Now;

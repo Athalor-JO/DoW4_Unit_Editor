@@ -140,6 +140,8 @@ public static class ChangeEngine
         /// <summary>Modified copies, keyed by (bundle, pathId).</summary>
         public Dictionary<(string Bundle, long PathId), RawObject> Modified = new();
         public List<string> Log = new();
+        /// <summary>Managed-reference classes that must be copied into a bundle: class -> donor bundle.</summary>
+        public Dictionary<string, string> TypeDonors = new();
         public IEnumerable<string> Bundles => Modified.Keys.Select(k => k.Bundle).Distinct();
     }
 
@@ -164,6 +166,7 @@ public static class ChangeEngine
         }
 
         var idx = new ObjIndex(objs);
+        _types = null; _objs = objs; _result = res;
         var buildRefs = idx.BuildRefs;
 
         foreach (var c in changes)
@@ -296,7 +299,10 @@ public static class ChangeEngine
         if (!GroupFields.TryGetValue(cat, out var fields))
             throw new ChangeException($"{src}: unknown group '{cat}' – use {string.Join(", ", GroupCategories)}");
         var f = field.ToLowerInvariant();
-        if (!fields.Any(x => x.Field == f))
+        bool vetEff = (cat == "infantry" || cat == "vehicles") && (f.StartsWith("+") || f.StartsWith("-")) && f.EndsWith("/level");
+        if (vetEff && VetEffects.Find(field[1..^6]) == null)
+            throw new ChangeException($"{src}: unknown effect '{field[1..^6]}'. Known: {string.Join(", ", VetEffects.All.Select(x => x.Key))}");
+        if (!vetEff && !fields.Any(x => x.Field == f))
             throw new ChangeException($"{src}: group {cat} supports {string.Join(", ", fields.Select(x => x.Field))}");
 
         var objs = idx.Objs;
@@ -309,6 +315,23 @@ public static class ChangeEngine
             var members = objs.Where(o => Of(o, inf ? "md" : "vehicle")).ToList();
             var units = objs.Where(o => Of(o, "unit") && o.Data["SimulationData"] is JsonObject && IsVehicleUnit(o) != inf).ToList();
             var unitNames = units.Select(u => u.Name).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            if (vetEff)
+            {
+                // veterancy files of these units (skirmish twin where it exists)
+                var byName = objs.Where(o => o.Name.StartsWith("vet_")).GroupBy(o => o.Name).ToDictionary(g => g.Key, g => g.First());
+                var vets = new HashSet<string>();
+                foreach (var u in units)
+                {
+                    var pid = J.Long(u.Data["VeterancyData"]?["m_PathID"]);
+                    if (pid == null || !idx.NameByPid.TryGetValue(pid.Value, out var vn)) continue;
+                    if (!vn.StartsWith($"vet_{fac}_", StringComparison.OrdinalIgnoreCase)) continue;   // shared/debug files
+                    vets.Add(vn);
+                    if (byName.ContainsKey(vn + "_skirmish")) vets.Add(vn + "_skirmish");
+                }
+                foreach (var vn in vets.OrderBy(x => x))
+                    if (byName.TryGetValue(vn, out var vo)) res.Add(new GroupTarget { Obj = vo, Field = field });
+                return res;
+            }
             switch (f)
             {
                 case "health":
@@ -495,6 +518,7 @@ public static class ChangeEngine
         double nv = Math.Round(Calc(old, c.Value), MidpointRounding.AwayFromZero);
         entry["Amount"] = JsonValue.Create(nv);
         (double, double)? ov = null;
+        bool notInOverride = false;
         if (overrideContainer != null)
             FixOverride(overrideContainer, "OVERRIDE_KEY_ResourceCost", (_, raw) =>
             {
@@ -510,9 +534,11 @@ public static class ChangeEngine
                     a[i] = (type, n);
                     ov = (o, n);
                 }
+                else notInOverride = true;
                 return CostArray.Write(a);
             });
-        log.Add($"  {label}: {Res.Key(type)} cost {F(old)} -> {F(nv)}" + OvNote(ov));
+        log.Add($"  {label}: {Res.Key(type)} cost {F(old)} -> {F(nv)}" + OvNote(ov)
+                + (notInOverride ? " (not charged in Skirmish: the Skirmish override has no such entry)" : ""));
         return true;
     }
 
@@ -533,10 +559,35 @@ public static class ChangeEngine
             throw new ChangeException($"{c.Source}: build supports time, cost, {string.Join(", ", Resources.Keys)}");
     }
 
+    [ThreadStatic] static VetEffects.TypeIndex _types;
+    [ThreadStatic] static List<RawObject> _objs;
+    [ThreadStatic] static Result _result;
+
     static void ApplyObject(Change c, RawObject w, List<string> log)
     {
         var name = w.Name; var d = w.Data; var f = c.Field;
         var fl = f.ToLowerInvariant();
+
+        // ---- veterancy effects: +EFFECT/level = 5%   -EFFECT/level = 0
+        if (name.StartsWith("vet_") && (f.StartsWith("+") || f.StartsWith("-")) && fl.EndsWith("/level"))
+        {
+            var key = f[1..^6];
+            var eff = VetEffects.Find(key) ?? throw new ChangeException(
+                $"{c.Source}: unknown effect '{key}'. Known: {string.Join(", ", VetEffects.All.Select(x => x.Key))}");
+            if (f[0] == '-')
+            {
+                if (!VetEffects.Remove(d, name, eff, log))
+                {
+                    if (c.IsWildcard) { log.Add($"  {name}: skipped, has no {eff.Key} effect"); return; }
+                    throw new ChangeException($"{c.Source}: {name} has no {eff.Key} effect");
+                }
+                return;
+            }
+            _types ??= new VetEffects.TypeIndex(_objs);
+            try { VetEffects.Add(d, name, w.Bundle, eff, c.Value, _types, _result.TypeDonors, log); }
+            catch (ChangeException ex) { throw new ChangeException($"{c.Source}: {ex.Message}"); }
+            return;
+        }
 
         // ---- veterancy
         if (name.StartsWith("vet_"))

@@ -13,8 +13,9 @@ stats of **Warhammer 40,000: Dawn of War IV** for skirmish and campaign play.
 |---|---|---|
 | 1 | Read & link game data (units → models → weapons, veterancy, build costs, research …) | done |
 | 2 | Read-only browser UI | done |
-| 3 | Editing, profiles, apply / restore | **in progress** |
-| 4 | Release builds | planned |
+| 3 | Editing, profiles, apply / restore | done |
+| 4 | Faction-wide changes (infantry / vehicles / buildings) | done |
+| 5 | Add / remove veterancy effects | **in test** – see [ROADMAP.md](ROADMAP.md) |
 
 ## Download
 
@@ -36,8 +37,14 @@ Every push builds a single-file `DoW4UnitEditor.exe` (no installation, no .NET n
 6. **Apply to game** writes the changes; **Restore originals** puts the original files back.
    Originals are kept in `backup\` next to the exe. Profiles are saved in `profiles\`.
 
+**Veterancy effects:** below a unit's veterancy rows, *Add veterancy effect* lists effects the
+unit does not have yet (damage, armor, armor penetration, …). Enter a value per level to add one.
+If the unit's bundle does not know the effect type yet, the tool copies the type description from
+another game bundle – this is the most experimental part, test with *Restore originals* at hand.
+
 Shown values are the **skirmish values** (the game's skirmish overrides applied);
-where they differ, the base value is shown as a note.
+where they differ, the base value is shown as a note. A skirmish cost override replaces the
+whole cost list: resources it does not list (e.g. WAAAGH! for most Ork units) are not charged.
 
 The tool writes only into its own folder (`settings.json`, `data_cache.jsonl.gz`,
 `scan_errors.txt`, `profiles\`, `backup\`) and – on Apply – into the bundle

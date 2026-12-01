@@ -778,6 +778,7 @@ public sealed class MainForm : Form
         lblTitle.Text = u.DisplayName;
         lblId.Text = u.Id;
         var d = new GridBuilder(grid);
+        var addable = new List<(VetEffects.Effect Eff, EditSpec Spec)>();
 
         d.Group("Unit");
         for (int i = 0; i < u.Squad.Count && i < o.Squad.Count; i++)
@@ -839,11 +840,20 @@ public sealed class MainForm : Form
             foreach (var ob in o.Veterancy.Buffs)
             {
                 var pb = u.Veterancy.Buffs.FirstOrDefault(b => b.Name == ob.Name);
-                d.Edit($"{ob.Name} bonus per level", new EditSpec
-                {
-                    Target = o.Veterancy.Id, Field = ob.Name + "/level", Original = ob.PerLevel[0], Current = pb?.PerLevel[0] ?? ob.PerLevel[0],
-                    Scale = 100, Suffix = "%", PercentSpec = true,
-                }, "level n gets n × this · at level 10: " + Pct((pb ?? ob).PerLevel.LastOrDefault()));
+                d.Edit($"{ob.Name} bonus per level", VetSpec(o.Veterancy.Id, ob.Name + "/level", ob.Absolute, ob.PerLevel[0], pb?.PerLevel[0] ?? ob.PerLevel[0]),
+                    "level n gets n × this · at level 10: " + VetFmt((pb ?? ob).PerLevel.LastOrDefault(), ob.Absolute));
+            }
+            // effects that are not in the original file: added by the profile, or available to add
+            foreach (var eff in VetEffects.All)
+            {
+                if (o.Veterancy.Buffs.Any(b => b.Class == eff.Class)) continue;
+                var pb = u.Veterancy.Buffs.FirstOrDefault(b => b.Class == eff.Class);
+                bool abs = eff.Modifier == "AbsoluteModifier";
+                var spec = VetSpec(o.Veterancy.Id, "+" + eff.Key + "/level", abs, 0, pb?.PerLevel[0] ?? 0);
+                if (pb != null)
+                    d.Edit($"+ {eff.Key} per level (new)", spec, eff.Label + " · at level 10: " + VetFmt(pb.PerLevel.LastOrDefault(), abs));
+                else
+                    addable.Add((eff, spec));
             }
             if (o.VeterancyCampaign != null)
                 d.Info("Campaign file", o.VeterancyCampaign.Id, "used in the campaign; edit via the change list");
@@ -860,8 +870,20 @@ public sealed class MainForm : Form
                 d.Edit($"{label}: time (s)", Spec(og.Id, "time", og.Time, pg.Time), Note(og.Time));
             }
         }
+        if (addable.Count > 0)
+        {
+            d.Group("Add veterancy effect – enter a value per level (0 = none)");
+            foreach (var (eff, spec) in addable)
+                d.Edit($"+ {eff.Key} per level", spec, eff.Label);
+        }
         d.Done();
     }
+
+    static EditSpec VetSpec(string target, string field, bool absolute, double original, double current) => absolute
+        ? new EditSpec { Target = target, Field = field, Original = original, Current = current }
+        : new EditSpec { Target = target, Field = field, Original = original, Current = current, Scale = 100, Suffix = "%", PercentSpec = true };
+
+    static string VetFmt(double x, bool absolute) => absolute ? "+" + Val.Fmt(x) : Pct(x);
 
     void ShowBuilding(Building b, Building o)
     {
@@ -972,6 +994,27 @@ public sealed class MainForm : Form
                     catch (ChangeException) { }
                 }
                 d.Edit(label, spec, $"{count} entries" + (existing != null && !existing.Value.StartsWith("x") ? $" · rule: {existing.Value}" : ""));
+            }
+            if (cat is "infantry" or "vehicles")
+            {
+                var target = $"group:{currentKey}:{cat}";
+                foreach (var eff in VetEffects.All.Where(x => x.Common))
+                {
+                    var field = "+" + eff.Key + "/level";
+                    int count;
+                    try { count = ChangeEngine.ExpandGroup(groupIndex, target, field).Count; }
+                    catch (ChangeException) { count = 0; }
+                    if (count == 0) continue;
+                    var spec = VetSpec(target, field, eff.Absolute, 0, 0);
+                    var existing = changes.LastOrDefault(c => c.Key == spec.Key);
+                    if (existing != null)
+                    {
+                        try { spec.Current = VetEffects.PerLevel(existing.Value, 1)[0]; }
+                        catch (ChangeException) { }
+                    }
+                    d.Edit($"Veterancy: {eff.Key} per level", spec,
+                        $"{eff.Label} · sets/adds this effect in {count} veterancy files (level n gets n × value)");
+                }
             }
         }
         d.Done();
