@@ -2,21 +2,43 @@
 
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows</TargetFramework>
+    <TargetFramework>net10.0-windows</TargetFramework>
     <UseWindowsForms>true</UseWindowsForms>
     <Nullable>disable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>DoW4UnitEditor</AssemblyName>
     <RootNamespace>DoW4UnitEditor</RootNamespace>
-    <Version>1.0.0</Version>
-    <Product>DoW4 Unit Editor (unofficial)</Product>
+    <Version>1.0.1</Version>
     <ApplicationHighDpiMode>SystemAware</ApplicationHighDpiMode>
     <InvariantGlobalization>true</InvariantGlobalization>
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
   </PropertyGroup>
 
+  <!-- File details shown in Explorer (Properties → Details); unlabelled exes look more suspicious to virus scanners -->
+  <PropertyGroup>
+    <Product>DoW4 Unit Editor (unofficial)</Product>
+    <AssemblyTitle>DoW4 Unit Editor – unofficial balance editor for Dawn of War IV</AssemblyTitle>
+    <Description>Unofficial fan tool to view and edit unit values of Warhammer 40,000: Dawn of War IV. Open source (MIT).</Description>
+    <Company>Jan Moser (Athalor-JO)</Company>
+    <Authors>Jan Moser (Athalor-JO)</Authors>
+    <Copyright>Copyright (c) 2026 Jan Moser (Athalor-JO), MIT License</Copyright>
+    <RepositoryUrl>https://github.com/Athalor-JO/DoW4_Unit_Editor</RepositoryUrl>
+    <NeutralLanguage>en</NeutralLanguage>
+  </PropertyGroup>
+
+  <!--
+    Release build (see .github/workflows/build.yml): self-contained single file.
+    Native runtime files are NOT packed for self-extraction (no files are unpacked to %TEMP%);
+    any that exist are shipped next to the exe, so nothing is written outside the editor's folder.
+  -->
+  <PropertyGroup Condition="'$(PublishSingleFile)' == 'true'">
+    <IncludeNativeLibrariesForSelfExtract>false</IncludeNativeLibrariesForSelfExtract>
+    <IncludeAllContentForSelfExtract>false</IncludeAllContentForSelfExtract>
+  </PropertyGroup>
+
   <ItemGroup>
-    <PackageReference Include="AssetsTools.NET" Version="3.0.*" />
+    <!-- exact version: every build uses the same library -->
+    <PackageReference Include="AssetsTools.NET" Version="3.0.5" />
   </ItemGroup>
 
 </Project>

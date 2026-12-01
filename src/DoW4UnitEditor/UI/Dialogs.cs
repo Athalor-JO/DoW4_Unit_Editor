@@ -10,6 +10,7 @@ public sealed class ChangeListDialog : Form
         Multiline = true, ScrollBars = ScrollBars.Both, WordWrap = false, Dock = DockStyle.Fill,
         Font = new Font("Consolas", 10f), AcceptsReturn = true, AcceptsTab = true,
     };
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     public List<Change> Result { get; private set; }
 
     static readonly string Help =

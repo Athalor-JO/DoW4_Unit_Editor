@@ -476,17 +476,26 @@ public static class ChangeEngine
 
     // ------------------------------------------------------------------ value math
 
+    /// <summary>Largest value a change may produce from a normal game value (guards against typos like 1e10).</summary>
+    const double MaxValue = 1e9;
+
     public static double Calc(double old, string spec)
     {
         spec = spec.Trim();
         bool pct = spec.EndsWith("%");
         if (pct) spec = spec[..^1].Trim();
-        double P(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d
+        // NaN / Infinity are accepted by double.TryParse but would corrupt the game data
+        double P(string s) => double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) && double.IsFinite(d) ? d
             : throw new ChangeException($"'{s}' is not a number");
         if (spec.Length == 0) throw new ChangeException("empty value");
-        if ("xX*".Contains(spec[0])) return old * P(spec[1..]);
-        if ((spec[0] == '+' || spec[0] == '-') && !pct) return old + P(spec);
-        return pct ? P(spec) / 100 : P(spec);
+        double r;
+        if ("xX*".Contains(spec[0])) r = old * P(spec[1..]);
+        else if ((spec[0] == '+' || spec[0] == '-') && !pct) r = old + P(spec);
+        else r = pct ? P(spec) / 100 : P(spec);
+        // NaN only comes from a NaN override ("keep base value") and stays NaN on purpose
+        if (double.IsInfinity(r) || (Math.Abs(r) > MaxValue && !(Math.Abs(old) > MaxValue)))
+            throw new ChangeException($"'{spec}' gives {r:G4}, which is out of range (max {MaxValue:G0})");
+        return r;
     }
 
     static JsonNode NumLike(JsonNode old, double v)

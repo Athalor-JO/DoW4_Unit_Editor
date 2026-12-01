@@ -40,7 +40,10 @@ public sealed class Scanner
     public Result Scan(string gameFolder, Func<string, string> originalPath, IProgress<(int done, int total, string current)> progress, CancellationToken ct)
     {
         var res = new Result();
+        // our own backups are skipped in case the editor was put inside the game folder
+        var backupRoot = Path.GetFullPath(ModManager.BackupRoot).TrimEnd('\\', '/') + Path.DirectorySeparatorChar;
         var bundles = Directory.EnumerateFiles(gameFolder, "*.bundle", SearchOption.AllDirectories)
+            .Where(p => !Path.GetFullPath(p).StartsWith(backupRoot, StringComparison.OrdinalIgnoreCase))
             .Select(p => new FileInfo(p)).OrderBy(f => f.Length).ToList();
         var todo = bundles.Where(f => f.Length <= MaxBundleBytes).ToList();
         res.Skipped.AddRange(bundles.Where(f => f.Length > MaxBundleBytes).Select(f => Path.GetRelativePath(gameFolder, f.FullName)));

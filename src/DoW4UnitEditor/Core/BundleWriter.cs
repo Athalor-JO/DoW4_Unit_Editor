@@ -93,6 +93,18 @@ public static class BundleWriter
         }
     }
 
+    /// <summary>Rounds a value for an integer field and limits it to the field's range (an unchecked cast
+    /// would silently wrap around, e.g. 1e10 -> int.MinValue). A NaN is an error.</summary>
+    static double ToRange(Ctx ctx, double v, double min, double max, string path)
+    {
+        if (double.IsNaN(v)) throw new InvalidOperationException($"{path}: not a number");
+        var r = Math.Round(v, MidpointRounding.AwayFromZero);
+        if (r >= min && r <= max) return r;
+        var c = Math.Clamp(r, min, max);
+        ctx.Log?.Add($"  {path}: {r:G6} is out of range for this field, written as {c:G6}");
+        return c;
+    }
+
     /// <summary>Walks the field tree and the JSON tree in parallel and copies changed values.</summary>
     sealed class Ctx
     {
@@ -198,7 +210,8 @@ public static class BundleWriter
                 case AssetValueType.Int16:
                 case AssetValueType.Int32:
                     {
-                        int iv = (int)Math.Round(v, MidpointRounding.AwayFromZero);
+                        int iv = (int)ToRange(ctx, v, vt == AssetValueType.Int8 ? sbyte.MinValue : vt == AssetValueType.Int16 ? short.MinValue : int.MinValue,
+                                                         vt == AssetValueType.Int8 ? sbyte.MaxValue : vt == AssetValueType.Int16 ? short.MaxValue : int.MaxValue, path);
                         if (f.AsInt != iv) { f.AsInt = iv; return 1; }
                         return 0;
                     }
@@ -206,24 +219,25 @@ public static class BundleWriter
                 case AssetValueType.UInt16:
                 case AssetValueType.UInt32:
                     {
-                        uint uv = (uint)Math.Max(0, Math.Round(v, MidpointRounding.AwayFromZero));
+                        uint uv = (uint)ToRange(ctx, v, 0, vt == AssetValueType.UInt8 ? byte.MaxValue : vt == AssetValueType.UInt16 ? ushort.MaxValue : uint.MaxValue, path);
                         if (f.AsUInt != uv) { f.AsUInt = uv; return 1; }
                         return 0;
                     }
                 case AssetValueType.Int64:
                     {
-                        long lv = J.Long(n) ?? (long)v;
+                        long lv = J.Long(n) ?? (long)ToRange(ctx, v, -9e18, 9e18, path);
                         if (f.AsLong != lv) { f.AsLong = lv; return 1; }
                         return 0;
                     }
                 case AssetValueType.Float:
                     {
-                        float fv = (float)v;
+                        // finite doubles beyond the float range would become Infinity
+                        float fv = double.IsFinite(v) ? (float)Math.Clamp(v, float.MinValue, float.MaxValue) : (float)v;
                         if (f.AsFloat != fv && !(float.IsNaN(f.AsFloat) && float.IsNaN(fv))) { f.AsFloat = fv; return 1; }
                         return 0;
                     }
                 case AssetValueType.Double:
-                    if (f.AsDouble != v) { f.AsDouble = v; return 1; }
+                    if (f.AsDouble != v && !(double.IsNaN(f.AsDouble) && double.IsNaN(v))) { f.AsDouble = v; return 1; }
                     return 0;
                 default:
                     return 0;

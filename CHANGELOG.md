@@ -1,5 +1,26 @@
 # Changelog
 
+## 1.0.1
+
+Safety and housekeeping release, no new features.
+
+* **Backups per game folder:** each game installation gets its own backup folder, so switching
+  between two copies (e.g. a test copy and the Steam installation) no longer mixes up their
+  originals. Existing backups are moved automatically.
+* **Safer state file:** `applied.json` is written atomically. If it is damaged, or a backup exists
+  without a record, apply and restore are blocked with instructions instead of treating a modded
+  file as the original.
+* **Value checks:** `NaN`, `Infinity` and absurd values (above 1,000,000,000) are rejected; values
+  outside the range of an integer field are limited to that range (with a note) instead of wrapping
+  around.
+* Apply stops before writing anything if a game file is in use (game still running).
+* Bundle paths from the state file are checked to stay inside the game and backup folders.
+* The scan skips the editor's own backups if the editor was put inside the game folder.
+* **Build:** .NET 10 (the bundled .NET 8 runtime is out of support since November 2026); nothing is
+  unpacked to `%TEMP%` any more; file details (description, copyright) in the exe; exact library
+  version; SHA-256 checksums on every release.
+* MIT license.
+
 ## 1.0.0
 
 First complete version.
