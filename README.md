@@ -138,3 +138,9 @@ maintained tool: it supports everything they do and more (groups, veterancy effe
 
 * [AssetsTools.NET](https://github.com/nesrak1/AssetsTools.NET) by nesrak1 (MIT) – reading and writing Unity bundles.
 * Warhammer 40,000 and Dawn of War are trademarks of Games Workshop; the game is by KING Art Games / Deep Silver.
+
+## License
+
+The source code of this tool is released under the [MIT License](LICENSE).
+It covers only the code in this repository – no game files or game data are included or licensed.
+This is an unofficial fan project, not affiliated with or endorsed by Games Workshop, KING Art Games or Deep Silver.
